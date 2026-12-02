@@ -89,12 +89,12 @@
       "treatment": {
         "label": "Selection",
         "sweeps": [
-          "wb06-exp4-seq1",
-          "wb06-exp4-seq2",
-          "wb06-exp4-seq3"
+          "wb06-exp4-selection-seq1",
+          "wb06-exp4-selection-seq2",
+          "wb06-exp4-selection-seq3"
         ],
         "arms": [
-          "with-selection"
+          "with-schematics"
         ],
         "expected_runs": 30
       },
@@ -124,7 +124,25 @@
             "max_change_pct": -30
           }
         ]
-      }
+      },
+      "recorded_checks": [
+        {
+          "criterion": "No worse correctness",
+          "outcome": "pass",
+          "source": "harness/checker/check-task.sh (30/30 sessions correct in each arm, no regressions)"
+        },
+        {
+          "criterion": "H9-3 right schematic",
+          "outcome": "pass",
+          "source": "results-selection-exp4.json (21/21 pattern tasks used the right schematic, 0 distractor uses, 0 misses)"
+        },
+        {
+          "criterion": "H9-4 Dry Run rules out a distractor",
+          "outcome": "untested",
+          "source": "results-selection-exp4.json (no session ran a Dry Run of a distractor)"
+        }
+      ],
+      "interpretation": "Not supported: median cost per task rose 7% with Selection ($0.170 against $0.159) and median tokens 40%; total cost over the 30 sessions fell 6% ($5.99 against $6.34). Selection saves on the optional Author field (P1, median $0.295 against $0.345) and costs more on the static page (P2, $0.126 against $0.105). The agent chose the right schematic on every pattern task, but mostly through `builder info default` rather than the Shortlist: with five schematics, reading the catalog once is the cheaper path. Over a whole sequence Selection costs 6% less than by hand (bootstrap 95% interval −14% to +4%): a small saving, not distinguishable from noise."
     },
     {
       "id": "wb06-selection-vs-catalog",
@@ -144,12 +162,12 @@
       "treatment": {
         "label": "Selection",
         "sweeps": [
-          "wb06-exp4-seq1",
-          "wb06-exp4-seq2",
-          "wb06-exp4-seq3"
+          "wb06-exp4-selection-seq1",
+          "wb06-exp4-selection-seq2",
+          "wb06-exp4-selection-seq3"
         ],
         "arms": [
-          "with-selection"
+          "with-schematics"
         ],
         "expected_runs": 30
       },
@@ -174,7 +192,15 @@
             "max_change_pct": -30
           }
         ]
-      }
+      },
+      "recorded_checks": [
+        {
+          "criterion": "No worse correctness",
+          "outcome": "pass",
+          "source": "harness/checker/check-task.sh (30/30 sessions correct in each arm, no regressions)"
+        }
+      ],
+      "interpretation": "Not supported: on pattern tasks the median tokens fell 17% against the catalog arm (148k against 178k), short of 30%; over all 30 sessions they rose 10%. Both arms chose the right schematic on all 21 pattern tasks. The Selection arm ran the Shortlist only 6 times, mostly on one-off tasks, and found its schematic through `builder info default`, which now shows each schematic's title and Jobs. In cost, Selection is +5% against the catalog over a whole sequence (bootstrap 95% interval −3% to +13%)."
     }
   ]
 }

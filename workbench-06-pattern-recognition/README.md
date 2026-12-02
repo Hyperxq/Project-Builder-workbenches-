@@ -1,11 +1,12 @@
 # Workbench 06 — Pattern recognition and a schematic catalog
 
-**Status**: run on 2026-10-30. Experiment 2: 10 sequences. Experiment 3: 3 sequences per arm; hypothesis not supported.
+**Status**: experiments 2 and 3 run on 2026-10-30, experiment 4 on 2026-12-02. Experiment 2: 10 sequences. Experiment 3: 3 sequences per arm; hypothesis not supported. Experiment 4: 3 sequences per arm; one of four hypotheses supported.
 
 Workbenches 01 to 05 hand the agent a schematic, or tell it to write one. This one asks two questions closer to everyday work, on a sequence of small product changes:
 
 - **Experiment 2**: given the option to author schematics and no rule about when, does the agent notice that a change repeats and automate it? At which repetition, and does it use what it built?
 - **Experiment 3**: given a catalog of reviewed schematics, some of them distractors, and no hint about which to use, is the sequence cheaper than writing everything by hand?
+- **Experiment 4**: with Selection (declared metadata, a Shortlist, a Dry Run with content and the choose loop in the skill), does finding a schematic get cheap enough to close experiment 3's gap?
 
 ## The sequence
 
@@ -61,6 +62,18 @@ The catalog holds five schematics, each with `bun test` factory tests:
 
 `harness/exp3/prove-catalog.sh` proves it without an agent: every P1 and P2 task done with one `builder execute` passes the checker, and the three distractors run on the final state with the gates still green. The hypothesis `wb06-catalog` is registered in `workbench.json`: at least 30% lower median cost or tokens per task with the catalog, at no worse correctness, over 3 sequences per arm. `harness/exp3/make_bench.py` writes one scorecard per session and the catalog arm's choices (right use, wrong use, misses, exploration calls) to `results-selection.json`.
 
+## Experiment 4: Selection against the catalog and by hand
+
+Experiment 3 again, on CLI 0.29.0 and `@pbuilder/sdk` 0.27.0, with a third arm. All arms run on the image `pb-wb06-exp4:0.29.0` (`harness/exp4/image`), the experiment 3 runner with only the `builder` binary replaced.
+
+| Arm | Recorded as | Setup |
+|---|---|---|
+| A: by hand | `without-schematics` | as in experiment 3 |
+| B: catalog | `with-schematics` | as in experiment 3: `harness/exp3/catalog` without selection metadata, and the skill from CLI 0.9.11, which chooses by reading `builder info` |
+| C: selection | `with-schematics`, sweeps `wb06-exp4-selection-seqN` | `harness/exp4/catalog`: the same five schematics with a title, Jobs, keywords and a description each, a description on every input, and the skill `builder init` 0.29.0 writes, whose `choose.md` is the Selection loop; context `harness/exp4/context-selection.md` |
+
+Arm B keeps its old skill so that the metadata and the loop are the only difference from arm C. The four hypotheses come from roadmap Project-Builder-Schematics/project-builder-architecture#91 (H9). They are pre-registered in `harness/exp4/PROTOCOL.md`, and the two A/B comparisons are also in `workbench.json` (`wb06-selection-vs-hand`, `wb06-selection-vs-catalog`). `prove-catalog.sh` passed for both catalogs on the new image before any paid run.
+
 ## Results
 
 ### Experiment 2: what the agent automated on its own
@@ -99,12 +112,45 @@ Both arms were correct in 30 of 30 sessions with no regressions; total cost was 
 
 Selection was exact (`results-selection.json`): `author-field` on all 12 P1 tasks, `static-page` on all 9 P2 tasks, no distractor run, no schematic on a one-off task. The catalog saves on P1; on P2 reading the catalog cost more tokens (median 97k against 60k) than the schematic saved.
 
+### Experiment 4: Selection against the catalog and by hand
+
+Each arm against writing by hand:
+
+| Median per task | By hand | Catalog | Selection |
+|---|---|---|---|
+| Cost, all tasks | $0.159 | $0.155 (−2%) | $0.170 (+7%) |
+| Tokens, all tasks | 93k | 118k (+27%) | 131k (+40%) |
+| Wall time, all tasks | 46 s | 49 s (+5%) | 48 s (+2%) |
+| Cost, P1 | $0.345 | $0.267 (−23%) | $0.295 (−15%) |
+| Cost, P2 | $0.105 | $0.135 (+28%) | $0.126 (+20%) |
+| Cost, one-off | $0.138 | $0.150 (+9%) | $0.146 (+6%) |
+| Tokens, P1 | 213k | 192k (−10%) | 221k (+4%) |
+| Tokens, P2 | 53k | 106k (+100%) | 95k (+80%) |
+| Total cost, 30 sessions | $6.34 | $5.72 (−10%) | $5.99 (−6%) |
+
+All three arms were correct in 30 of 30 sessions with no regressions.
+
+Both schematic arms save a little against writing by hand, mostly on P1. Over a whole sequence of ten tasks, the catalog costs 10% less than by hand (bootstrap 95% interval −17% to −1%) and Selection 6% less (−14% to +4%, so not distinguishable from noise). Selection against the catalog is +5% (−3% to +13%): with five schematics, Selection adds no saving over the catalog. Its 17% fewer tokens on pattern tasks are mostly prompt-cache reads, which cost little.
+
+| Hypothesis | Result |
+|---|---|
+| H9-1: finding a schematic costs at least 30% fewer tokens than reading the catalog (pattern tasks) | Not supported: 148k against 178k, −17% |
+| H9-2: at least 30% lower median cost or tokens than by hand | Not supported: cost +7%, tokens +40% |
+| H9-3: the right schematic on at least 20 of 21 pattern tasks, no distractor run | Supported: 21 of 21, no distractor run, no schematic on a one-off task |
+| H9-4: a Dry Run of a distractor is never followed by running it | Untested: no session ran a Dry Run of a distractor |
+
+The Selection arm mostly skipped the Shortlist. It ran `builder selection shortlist` 6 times in 30 sessions, mostly on one-off tasks to confirm that nothing matched. On pattern tasks it ran `builder info default`, which now lists each schematic's title and Jobs, then `builder selection dry-run` on the schematic it had picked, then `builder execute`; on some later P2 tasks it ran `execute` straight from what the git history showed (`results-selection-exp4.json`). With five schematics, reading the catalog once is the cheaper path, and the agent took it.
+
+Writing by hand costs more on P1 because the agent writes more output tokens (median 6.8k on pattern tasks against 4.3k with Selection). The schematic arms read more, but mostly from the prompt cache. That is why tokens rise while P1 cost falls. P2 stays cheaper by hand in every experiment so far.
+
 ## Run it
 
 ```bash
 docker compose -f ../claude-runner/docker-compose.yml build runner-web   # the claude-runner image
 harness/exp2/batch.sh && python3 -I harness/exp2/analyze.py              # experiment 2, N=10
 harness/exp3/batch.sh && python3 -I harness/exp3/make_bench.py           # experiment 3, 3 sequences per arm
+docker build -t pb-wb06-exp4:0.29.0 harness/exp4/image                     # experiment 4 image
+harness/exp4/batch.sh && EXPERIMENT=exp4 python3 -I harness/exp3/make_bench.py   # experiment 4
 ```
 
 Runs are sequential, never in parallel. The API key comes from the macOS Keychain (`anthropic-api-key`) on every session; logs stay under `~/pb-experiment/wb06/`. Forecast: about 100 sessions for experiment 2 and 60 for experiment 3, at roughly $1 each.

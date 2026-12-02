@@ -1,0 +1,5 @@
+The About page is live at `/about`. It shows an `About` heading with "This admin manages the authors of the catalogue." below it, and the sidebar now ends with an `About` entry that has the `Info` icon. `pnpm typecheck`, `pnpm lint` and `pnpm test:run` all pass (38 tests). I didn't run the e2e suite (`pnpm test:e2e`), and there's no e2e spec for this page.
+
+- **Page and sidebar:** I used the project's existing `static-page` generator, which matched this request exactly. It created `src/routes/about.tsx` and added the sidebar line in `src/app/shell/app-sidebar.tsx`. The page is laid out the same way as the Help page.
+- **New test (`src/app/about-page.test.tsx`):** it checks that the heading and paragraph render at `/about`. It also checks that About is the last sidebar link, points to `/about`, and opens the page when clicked.
+- **Changed Help test:** `src/app/help-page.test.tsx` required Help to be the last sidebar entry, so adding About broke it. It now checks that Help comes directly after Authors.

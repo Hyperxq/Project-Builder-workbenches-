@@ -14,7 +14,7 @@ All three arms run on the same image, `pb-wb06-exp4:0.29.0` (`harness/exp4/image
 |---|---|---|
 | a | By hand (`without-schematics`) | No pbuilder skill and no `builder` binary, as in experiment 3. |
 | b | Catalog (`with-schematics`) | `harness/exp3/catalog` unchanged: path-only entries without selection metadata, inputs with a `label` and no `description`, and the pbuilder skill the base carries from CLI 0.9.11, which chooses by reading `builder info`. Session context `harness/exp3/context-catalog.md`. |
-| c | Selection (`with-selection`) | `harness/exp4/catalog`: the same five schematics with the same factories and templates. Each entry declares a title, Jobs, keywords and its description, each input has a `description` (the experiment 3 `label`, moved), and the pbuilder skill is the one `builder init` 0.29.0 writes, whose `choose.md` is the Selection loop. Session context `harness/exp4/context-selection.md`. |
+| c | Selection (`with-schematics`, sweeps `wb06-exp4-selection-seqN`) | `harness/exp4/catalog`: the same five schematics with the same factories and templates. Each entry declares a title, Jobs, keywords and its description, each input has a `description` (the experiment 3 `label`, moved), and the pbuilder skill is the one `builder init` 0.29.0 writes, whose `choose.md` is the Selection loop. Session context `harness/exp4/context-selection.md`. |
 
 Arm b keeps its 0.9.11 skill on purpose. With the 0.29.0 skill, its Shortlist would be empty (no metadata) and the skill forbids picking an unselectable schematic by hand, so arm b would turn into a second by-hand arm. Keeping CLI and SDK equal in b and c leaves the metadata and the loop as the only difference between them.
 

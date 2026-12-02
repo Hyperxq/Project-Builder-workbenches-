@@ -2,8 +2,9 @@
 
 Usage: EXPERIMENT=exp3|exp4 python3 -I make_bench.py [runs-dir]
 Each task session of each finished sequence becomes one results/<date>_<arm>/ scorecard:
-by hand (a) is recorded as `without-schematics`, the catalog arm (b) as `with-schematics`
-and, in experiment 4, the selection arm (c) as `with-selection`. The schematic arms' choices
+by hand (a) is recorded as `without-schematics` and the catalog arm (b) as `with-schematics`.
+In experiment 4 the selection arm (c) is also `with-schematics`, the only other arm the dashboard
+knows, under its own sweeps (wb06-exp4-selection-seqN) so it never mixes with the catalog arm. The schematic arms' choices
 are summarised in results-selection.json (experiment 3) or results-selection-exp4.json.
 """
 
@@ -17,7 +18,7 @@ from pathlib import Path
 WB = Path(__file__).resolve().parents[2]
 EXPERIMENT = os.environ.get("EXPERIMENT", "exp3")
 RUNS = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / f"pb-experiment/wb06/{EXPERIMENT}"
-ARM = {"by-hand": "without-schematics", "catalog": "with-schematics", "selection": "with-selection"}
+ARM = {"by-hand": "without-schematics", "catalog": "with-schematics", "selection": "with-schematics"}
 SUMMARY = WB / ("results-selection.json" if EXPERIMENT == "exp3" else f"results-selection-{EXPERIMENT}.json")
 SEQUENCE = json.loads((WB / "harness/tasks/sequence.json").read_text())
 EXPECTED = {"P1": "author-field", "P2": "static-page", "one-off": None}
@@ -70,7 +71,7 @@ for seq in sorted(RUNS.glob(f"wb06-{EXPERIMENT}-*-seq*")):
     if not (seq / SEQUENCE[-1]["id"] / "checks.json").exists():
         continue
     condition = (seq / "condition").read_text().strip()
-    sweep = f"wb06-{EXPERIMENT}-" + seq.name.rsplit("-", 1)[1]
+    sweep = f"wb06-{EXPERIMENT}-" + ("selection-" if condition == "selection" else "") + seq.name.rsplit("-", 1)[1]
     for task in SEQUENCE:
         tdir = seq / task["id"]
         result = json.loads((tdir / "result.json").read_text() or "{}")
@@ -119,7 +120,7 @@ for seq in sorted(RUNS.glob(f"wb06-{EXPERIMENT}-*-seq*")):
         (target / "agent-report.md").write_text(str(result.get("result", "")).rstrip() + "\n")
         count += 1
         if condition != "by-hand":
-            picks.append({"arm": ARM[condition], "sequence": seq.name, "task": task["id"], "pattern": task["pattern"], **selection(task, tdir / "stream.jsonl")})
+            picks.append({"arm": condition, "sequence": seq.name, "task": task["id"], "pattern": task["pattern"], **selection(task, tdir / "stream.jsonl")})
 
 
 def summarise(picks):
