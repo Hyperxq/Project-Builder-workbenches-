@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "slug": {
+      "type": "string",
+      "description": "URL path segment that redirects (kebab-case)"
+    },
+    "to": {
+      "type": "string",
+      "description": "Existing path it redirects to, for example /authors"
+    }
+  }
+}

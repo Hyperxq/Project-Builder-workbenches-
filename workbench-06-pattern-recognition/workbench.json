@@ -70,6 +70,111 @@
         }
       ],
       "interpretation": "Not supported: median cost per task fell 16% with the catalog ($0.147 against $0.175) and median tokens 1%, short of 30%; total cost over the 30 sessions fell 13% ($5.57 against $6.38). The agent picked the right schematic on every pattern task and never used a distractor. The saving sits in the optional Author field (median $0.27 against $0.32 per task); the static page is so cheap by hand that reading the catalog costs more tokens than the schematic saves, and the one-off tasks dilute the median."
+    },
+    {
+      "id": "wb06-selection-vs-hand",
+      "title": "Selection against writing by hand",
+      "registered": "before-runs",
+      "hypothesis": "With the experiment 3 catalog declaring selection metadata and the Selection loop in the pbuilder skill, the median cost or the median total tokens per task falls by at least 30% against writing every change by hand, at no worse correctness (H9-2).",
+      "variable": "Whether the repository has harness/exp4/catalog and the pbuilder skill of builder init 0.29.0, or neither and no builder binary.",
+      "constants": [
+        "Workbench 03 base with @pbuilder/sdk 0.27.0; prompts harness/tasks/T01 to T10 in sequence.json order",
+        "One headless session per task, claude -p --bare, one container per sequence, repository carried over and committed between sessions",
+        "claude-opus-5-5 and image pb-wb06-exp4:0.29.0 (Claude Code 2.1.308, pbuilder CLI 0.29.0) in every arm",
+        "Sequences sequential, never in parallel; arm order rotates per sequence",
+        "3 sequences per arm, 30 sessions per arm",
+        "Correctness scored by harness/checker/check-task.sh, outside the agent",
+        "Definitions in harness/exp4/PROTOCOL.md"
+      ],
+      "treatment": {
+        "label": "Selection",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3"
+        ],
+        "arms": [
+          "with-selection"
+        ],
+        "expected_runs": 30
+      },
+      "baseline": {
+        "label": "By hand",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3"
+        ],
+        "arms": [
+          "without-schematics"
+        ],
+        "expected_runs": 30
+      },
+      "prediction": {
+        "combine": "any",
+        "criteria": [
+          {
+            "metric": "cost_usd",
+            "aggregate": "median",
+            "max_change_pct": -30
+          },
+          {
+            "metric": "tokens_all",
+            "aggregate": "median",
+            "max_change_pct": -30
+          }
+        ]
+      }
+    },
+    {
+      "id": "wb06-selection-vs-catalog",
+      "title": "Selection against reading the catalog",
+      "registered": "before-runs",
+      "hypothesis": "Finding a schematic through Selection costs far fewer tokens than reading the catalog: the median total tokens per pattern task falls by at least 30% against the experiment 3 catalog arm (H9-1). The comparison covers all 30 sessions per arm; the pattern-task median is reported in harness/exp4/PROTOCOL.md terms.",
+      "variable": "The same five schematics either with selection metadata, input descriptions and the 0.29.0 skill (harness/exp4/catalog), or path-only with the 0.9.11 skill (harness/exp3/catalog).",
+      "constants": [
+        "Workbench 03 base with @pbuilder/sdk 0.27.0; prompts harness/tasks/T01 to T10 in sequence.json order",
+        "One headless session per task, claude -p --bare, one container per sequence, repository carried over and committed between sessions",
+        "claude-opus-5-5 and image pb-wb06-exp4:0.29.0 (Claude Code 2.1.308, pbuilder CLI 0.29.0) in every arm",
+        "Sequences sequential, never in parallel; arm order rotates per sequence",
+        "3 sequences per arm, 30 sessions per arm",
+        "Correctness scored by harness/checker/check-task.sh, outside the agent",
+        "Definitions in harness/exp4/PROTOCOL.md"
+      ],
+      "treatment": {
+        "label": "Selection",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3"
+        ],
+        "arms": [
+          "with-selection"
+        ],
+        "expected_runs": 30
+      },
+      "baseline": {
+        "label": "Catalog",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3"
+        ],
+        "arms": [
+          "with-schematics"
+        ],
+        "expected_runs": 30
+      },
+      "prediction": {
+        "combine": "any",
+        "criteria": [
+          {
+            "metric": "tokens_all",
+            "aggregate": "median",
+            "max_change_pct": -30
+          }
+        ]
+      }
     }
   ]
 }

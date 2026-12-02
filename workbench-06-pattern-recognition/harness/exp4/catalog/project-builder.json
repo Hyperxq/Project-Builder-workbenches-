@@ -1,0 +1,95 @@
+{
+  "$schema": "./node_modules/@pbuilder/sdk/schemas/project-builder.schema.json",
+  "version": "1",
+  "collections": {
+    "default": {
+      "author-field": {
+        "path": "./schematics/author-field",
+        "title": "Adds an optional field to the Author entity",
+        "jobs": [
+          "add a field to the author",
+          "add an author field"
+        ],
+        "keywords": [
+          "author",
+          "field",
+          "form"
+        ],
+        "description": "Adds an optional field to the Author entity across its layers: the Zod schema, an optional input on the create and edit forms, the mock API's create and update, and a row on the author detail page."
+      },
+      "static-page": {
+        "path": "./schematics/static-page",
+        "title": "Adds a static page with its sidebar entry",
+        "jobs": [
+          "add a static page",
+          "add a page to the sidebar"
+        ],
+        "keywords": [
+          "page",
+          "sidebar"
+        ],
+        "description": "Adds a static page: a route file at /<slug> with an h1 and one paragraph, and its entry at the end of the sidebar."
+      },
+      "author-column": {
+        "path": "./schematics/author-column",
+        "title": "Adds a column to the Authors list table",
+        "jobs": [
+          "add a column to the authors list",
+          "show an author field in the list"
+        ],
+        "keywords": [
+          "author",
+          "column",
+          "table"
+        ],
+        "description": "Adds a column to the Authors list table, showing an existing Author field with a dash when it is not set."
+      },
+      "redirect-route": {
+        "path": "./schematics/redirect-route",
+        "title": "Adds a route that redirects to another path",
+        "jobs": [
+          "redirect a path",
+          "add a redirect route"
+        ],
+        "keywords": [
+          "redirect",
+          "route",
+          "legacy url"
+        ],
+        "description": "Adds a route at /<slug> that renders nothing and redirects to another path, for renamed or legacy URLs."
+      },
+      "overview-card": {
+        "path": "./schematics/overview-card",
+        "title": "Adds an entity card to the Overview page",
+        "jobs": [
+          "add a card to the overview page",
+          "link an entity from the overview"
+        ],
+        "keywords": [
+          "overview",
+          "card"
+        ],
+        "description": "Adds a card linking to an entity's list page as the last card of the Overview page's Entities section."
+      }
+    }
+  },
+  "externals": {},
+  "settings": {
+    "autoInstall": true,
+    "conflictPolicy": "child-wins",
+    "depValidation": "dev",
+    "schematicCollections": [
+      "default"
+    ]
+  },
+  "skill": {
+    "enabled": true,
+    "path": ".claude/skills/pbuilder/SKILL.md"
+  },
+  "glob": {
+    "exclude": [
+      ".git/**",
+      "node_modules/**"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "properties": {
+    "plural": {
+      "type": "string",
+      "description": "Plural name (kebab-case)"
+    },
+    "title": {
+      "type": "string",
+      "description": "Display name"
+    },
+    "icon": {
+      "type": "string",
+      "description": "lucide-react icon name"
+    },
+    "description": {
+      "type": "string",
+      "description": "Overview card description"
+    }
+  }
+}

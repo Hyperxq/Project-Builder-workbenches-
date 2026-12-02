@@ -14,7 +14,7 @@ docker run -d --name "$name" --entrypoint sleep "$image" infinity > /dev/null
 trap 'docker rm -f "$name" > /dev/null' EXIT
 docker exec "$name" mkdir -p "$repo" /home/agent/harness
 tar -c -C "$wb/base" . | docker exec -i "$name" tar -x -C "$repo"
-tar -c -C "$wb/harness/exp3/catalog" . | docker exec -i "$name" tar -x -C "$repo"
+tar -c -C "${CATALOG:-$wb/harness/exp3/catalog}" . | docker exec -i "$name" tar -x -C "$repo"
 tar -c -C "$wb/harness" checker tasks reference | docker exec -i "$name" tar -x -C /home/agent/harness
 docker exec -w "$repo" "$name" sh -c 'pnpm install --frozen-lockfile > /tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; }'
 docker exec -w "$repo" "$name" sh -c 'bun test schematics > /tmp/catalog-tests.log 2>&1 && echo "catalog tests: pass" || { tail -20 /tmp/catalog-tests.log; exit 1; }'

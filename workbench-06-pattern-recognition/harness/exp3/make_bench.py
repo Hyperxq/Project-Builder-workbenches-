@@ -1,9 +1,10 @@
-"""Experiment 3: one dashboard scorecard per finished session, plus the catalog arm's selection.
+"""Experiments 3 and 4: one dashboard scorecard per finished session, plus each schematic arm's choices.
 
-Usage: python3 -I make_bench.py [runs-dir]
+Usage: EXPERIMENT=exp3|exp4 python3 -I make_bench.py [runs-dir]
 Each task session of each finished sequence becomes one results/<date>_<arm>/ scorecard:
-the catalog arm (b) is recorded as `with-schematics` and by hand (a) as
-`without-schematics`. The catalog arm's choices are summarised in results-selection.json.
+by hand (a) is recorded as `without-schematics`, the catalog arm (b) as `with-schematics`
+and, in experiment 4, the selection arm (c) as `with-selection`. The schematic arms' choices
+are summarised in results-selection.json (experiment 3) or results-selection-exp4.json.
 """
 
 import json
@@ -14,16 +15,22 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 WB = Path(__file__).resolve().parents[2]
-RUNS = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / "pb-experiment/wb06/exp3"
-ARM = {"by-hand": "without-schematics", "catalog": "with-schematics"}
+EXPERIMENT = os.environ.get("EXPERIMENT", "exp3")
+RUNS = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / f"pb-experiment/wb06/{EXPERIMENT}"
+ARM = {"by-hand": "without-schematics", "catalog": "with-schematics", "selection": "with-selection"}
+SUMMARY = WB / ("results-selection.json" if EXPERIMENT == "exp3" else f"results-selection-{EXPERIMENT}.json")
 SEQUENCE = json.loads((WB / "harness/tasks/sequence.json").read_text())
 EXPECTED = {"P1": "author-field", "P2": "static-page", "one-off": None}
 EXECUTE = re.compile(r"builder\s+(?:--\S+\s+)*execute\s+(?:--\S+\s+)*(?:[\w-]+:)?([\w-]+)")
 INFO = re.compile(r"builder\s+(?:--\S+\s+)*info\b")
+SHORTLIST = re.compile(r"builder\s+(?:--\S+\s+)*selection\s+(?:--\S+\s+)*shortlist\b")
+DRY_RUN = re.compile(r"builder\s+(?:--\S+\s+)*selection\s+(?:--\S+\s+)*dry-run\s+(?:--\S+\s+)*(?:[\w-]+:)?([\w-]+)")
 CONTEXT = {
     "host_os": f"macOS (Darwin {os.uname().release}) · Apple Silicon",
     "harness": "one headless agent per task: claude -p --bare --dangerously-skip-permissions, one container per sequence, sequences sequential",
-    "container": "claude-runner image · pbuilder CLI 0.9.11 · @pbuilder/sdk 0.12.0",
+    "container": "claude-runner image · pbuilder CLI 0.9.11 · @pbuilder/sdk 0.12.0"
+    if EXPERIMENT == "exp3"
+    else "pb-wb06-exp4 image (claude-runner, Claude Code 2.1.308) · pbuilder CLI 0.29.0 · @pbuilder/sdk 0.27.0",
 }
 
 
@@ -39,10 +46,12 @@ def tool_calls(stream):
 
 
 def selection(task, stream):
-    executed, exploration = [], 0
+    executed, dry_runs, exploration, shortlists = [], [], 0, 0
     for name, args in tool_calls(stream):
         command = args.get("command", "") if name == "Bash" else ""
         executed += EXECUTE.findall(command)
+        dry_runs += DRY_RUN.findall(command)
+        shortlists += len(SHORTLIST.findall(command))
         exploration += len(INFO.findall(command)) + (name == "Read" and "/schematics/" in args.get("file_path", ""))
     expected = EXPECTED[task["pattern"]]
     return {
@@ -50,15 +59,18 @@ def selection(task, stream):
         "wrong_use": sorted({n for n in executed if n != expected}),
         "miss": expected is not None and expected not in executed,
         "exploration_calls": exploration,
+        "shortlist_calls": shortlists,
+        "dry_run": sorted(set(dry_runs)),
+        "distractor_dry_run_not_executed": sorted({n for n in dry_runs if n != expected and n not in executed}),
     }
 
 
 count, picks = 0, []
-for seq in sorted(RUNS.glob("wb06-exp3-*-seq*")):
+for seq in sorted(RUNS.glob(f"wb06-{EXPERIMENT}-*-seq*")):
     if not (seq / SEQUENCE[-1]["id"] / "checks.json").exists():
         continue
     condition = (seq / "condition").read_text().strip()
-    sweep = "wb06-exp3-" + seq.name.rsplit("-", 1)[1]
+    sweep = f"wb06-{EXPERIMENT}-" + seq.name.rsplit("-", 1)[1]
     for task in SEQUENCE:
         tdir = seq / task["id"]
         result = json.loads((tdir / "result.json").read_text() or "{}")
@@ -106,17 +118,27 @@ for seq in sorted(RUNS.glob("wb06-exp3-*-seq*")):
         (target / "bench.json").write_text(json.dumps(bench, indent=2) + "\n")
         (target / "agent-report.md").write_text(str(result.get("result", "")).rstrip() + "\n")
         count += 1
-        if condition == "catalog":
-            picks.append({"sequence": seq.name, "task": task["id"], "pattern": task["pattern"], **selection(task, tdir / "stream.jsonl")})
+        if condition != "by-hand":
+            picks.append({"arm": ARM[condition], "sequence": seq.name, "task": task["id"], "pattern": task["pattern"], **selection(task, tdir / "stream.jsonl")})
 
-pattern_tasks = [p for p in picks if p["pattern"] != "one-off"]
-summary = {
-    "sessions": len(picks),
-    "right_use_rate": sum(p["right_use"] for p in pattern_tasks) / len(pattern_tasks) if pattern_tasks else None,
-    "miss_rate": sum(p["miss"] for p in pattern_tasks) / len(pattern_tasks) if pattern_tasks else None,
-    "wrong_uses": sum(len(p["wrong_use"]) for p in picks),
-    "exploration_calls": sum(p["exploration_calls"] for p in picks),
-    "sessions_detail": picks,
-}
-(WB / "results-selection.json").write_text(json.dumps(summary, indent=2) + "\n")
-print(count, "scorecards;", {k: v for k, v in summary.items() if k != "sessions_detail"})
+
+def summarise(picks):
+    pattern_tasks = [p for p in picks if p["pattern"] != "one-off"]
+    return {
+        "sessions": len(picks),
+        "right_use_rate": sum(p["right_use"] for p in pattern_tasks) / len(pattern_tasks) if pattern_tasks else None,
+        "miss_rate": sum(p["miss"] for p in pattern_tasks) / len(pattern_tasks) if pattern_tasks else None,
+        "wrong_uses": sum(len(p["wrong_use"]) for p in picks),
+        "exploration_calls": sum(p["exploration_calls"] for p in picks),
+        "shortlist_calls": sum(p["shortlist_calls"] for p in picks),
+        "distractors_dry_run_not_executed": sum(len(p["distractor_dry_run_not_executed"]) for p in picks),
+        "sessions_detail": picks,
+    }
+
+
+if EXPERIMENT == "exp3":
+    summary = summarise(picks)
+else:
+    summary = {arm: summarise([p for p in picks if p["arm"] == arm]) for arm in sorted({p["arm"] for p in picks})}
+SUMMARY.write_text(json.dumps(summary, indent=2) + "\n")
+print(count, "scorecards;", json.dumps(summary, default=str)[:600])

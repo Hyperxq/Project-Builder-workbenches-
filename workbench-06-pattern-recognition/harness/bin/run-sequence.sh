@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: run-sequence.sh exp2|by-hand|catalog <sequence-id>
+# Usage: run-sequence.sh exp2|by-hand|catalog|selection <sequence-id>
 # One sequence: a fresh container with the base, then one headless session per task in
 # harness/tasks/sequence.json order. No session sees another's conversation; each finds
 # the repository as the last one left it, committed. After each session the checker
@@ -7,6 +7,9 @@
 #   exp2     experiment 2: the shipped pbuilder skill, no schematic registered
 #   by-hand  experiment 3, arm A: no pbuilder skill and no builder binary
 #   catalog  experiment 3, arm B: harness/exp3/catalog registered in the repository
+#   selection  experiment 4, arm C: harness/exp4/catalog, the same schematics with selection
+#            metadata and the pbuilder skill that builder init 0.29.0 writes
+# EXPERIMENT overrides where by-hand and catalog log, so experiment 4 reruns them as its arms.
 set -euo pipefail
 
 condition=$1 seq_id=$2
@@ -16,9 +19,10 @@ model=${MODEL:-claude-opus-5-5}
 budget=${BUDGET_USD:-10}
 case $condition in
   exp2) context=$wb/harness/exp2/context.md experiment=exp2 ;;
-  by-hand) context=$wb/harness/exp3/context-by-hand.md experiment=exp3 ;;
-  catalog) context=$wb/harness/exp3/context-catalog.md experiment=exp3 ;;
-  *) echo "condition must be exp2, by-hand or catalog" >&2; exit 1 ;;
+  by-hand) context=$wb/harness/exp3/context-by-hand.md experiment=${EXPERIMENT:-exp3} ;;
+  catalog) context=$wb/harness/exp3/context-catalog.md experiment=${EXPERIMENT:-exp3} ;;
+  selection) context=$wb/harness/exp4/context-selection.md experiment=exp4 ;;
+  *) echo "condition must be exp2, by-hand, catalog or selection" >&2; exit 1 ;;
 esac
 logs=${RUNS_DIR:-$HOME/pb-experiment/wb06/$experiment}/$seq_id
 name=pb-wb06-$seq_id
@@ -41,6 +45,7 @@ case $condition in
     docker exec -u root "$name" sh -c 'f=$(command -v builder) && mv "$f" "$f.disabled"'
     ;;
   catalog) tar -c -C "$wb/harness/exp3/catalog" . | docker exec -i "$name" tar -x -C "$repo" ;;
+  selection) tar -c -C "$wb/harness/exp4/catalog" . | docker exec -i "$name" tar -x -C "$repo" ;;
 esac
 echo "$condition" > "$logs/condition"
 docker exec -w "$repo" "$name" git init -q

@@ -1,0 +1,22 @@
+{
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Field name (camelCase), for example website"
+    },
+    "title": {
+      "type": "string",
+      "description": "Form and detail label, for example Website"
+    },
+    "schema": {
+      "type": "string",
+      "description": "Zod schema of a set value, without .optional(), for example z.url('Must be a valid URL')"
+    },
+    "number": {
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Numeric field: a number input whose value is stored as a number"
+    }
+  }
+}
