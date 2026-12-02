@@ -20,7 +20,7 @@ tar -c -C "$wb/base" --exclude node_modules . | tar -x -C "$repo"
 
 gate() {
   (cd "$repo" && pnpm typecheck > "$logs/$1.typecheck.log" 2>&1) || { echo typecheck; return 1; }
-  (cd "$repo" && pnpm lint > "$logs/$1.lint.log" 2>&1 && ! grep -qE 'warning|error' "$logs/$1.lint.log") || { echo lint; return 1; }
+  (cd "$repo" && pnpm lint > "$logs/$1.lint.log" 2>&1 && ! grep -vE '^Found 0 warnings and 0 errors' "$logs/$1.lint.log" | grep -qE 'warning|error') || { echo lint; return 1; }
   (cd "$repo" && pnpm test > "$logs/$1.test.log" 2>&1) || { echo test; return 1; }
 }
 

@@ -1,0 +1,5 @@
+*
+!base/pnpm-lock.yaml
+!base/pnpm-workspace.yaml
+!harness/checker/package.json
+!harness/checker/package-lock.json

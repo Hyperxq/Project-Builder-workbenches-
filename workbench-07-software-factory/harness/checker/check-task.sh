@@ -29,7 +29,7 @@ cd "$repo"
 gate() {
   local name=$1 log="$out/gate-$1.log"
   pnpm "$name" > "$log" 2>&1 || { echo fail; return; }
-  if [[ $name == lint ]] && grep -qE 'warning|error' "$log"; then echo fail; return; fi
+  if [[ $name == lint ]] && grep -vE '^Found 0 warnings and 0 errors' "$log" | grep -qE 'warning|error'; then echo fail; return; fi
   echo pass
 }
 typecheck=$(gate typecheck)
