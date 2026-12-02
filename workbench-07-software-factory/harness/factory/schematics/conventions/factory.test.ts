@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'bun:test'
+import { readWorkspace } from './read-workspace.ts'
+import { check, type MigrationHistory, type Source } from './rules.ts'
+
+const base = readWorkspace(process.cwd())
+const NONE: MigrationHistory = {}
+
+const edit = (path: string, change: (text: string) => string): Source[] =>
+  base.map((source) => (source.path === path ? { ...source, text: change(source.text) } : source))
+
+const rules = (sources: Source[], history = NONE) => [...new Set(check(sources, history).map((f) => f.rule))].sort()
+
+const MATTERS = 'apps/api/src/modules/matters/matters'
+
+describe('conventions', () => {
+  it('reports nothing on the untouched base', () => {
+    expect(base.length).toBeGreaterThan(30)
+    expect(check(base, NONE)).toEqual([])
+  })
+
+  it('V1: a route that imports the db or a repository', () => {
+    expect(rules(edit(`${MATTERS}.routes.ts`, (t) => `import { db } from '../../db/knex';\n${t}`))).toEqual(['V1'])
+    expect(rules(edit(`${MATTERS}.routes.ts`, (t) => `import * as repo from './matters.repository';\n${t}`))).toEqual(['V1'])
+  })
+
+  it('V2: a service that takes req or imports express', () => {
+    expect(rules(edit(`${MATTERS}.service.ts`, (t) => `${t}\nexport const x = (req: unknown) => req;\n`))).toEqual(['V2'])
+    expect(rules(edit(`${MATTERS}.service.ts`, (t) => `import type { Request } from 'express';\n${t}`))).toEqual(['V2'])
+  })
+
+  it('V3: a route without requireAuth, without requireAccess, in the wrong order or with a bad verb', () => {
+    const route = (guards: string) => `mattersRouter.get('/open', ${guards}async (_req, res) => {\n  res.json([]);\n});\n`
+    for (const guards of [
+      '',
+      "requireAccess('matters:read'), ",
+      "requireAuth, ",
+      "requireAccess('matters:read'), requireAuth, ",
+      "requireAuth, requireAccess('matters:export'), ",
+    ]) {
+      expect(rules(edit(`${MATTERS}.routes.ts`, (t) => `${t}\n${route(guards)}`))).toEqual(['V3'])
+    }
+    expect(rules(edit(`${MATTERS}.routes.ts`, (t) => `${t}\n${route("requireAuth, requireAccess('matters:read'), ")}`))).toEqual([])
+  })
+
+  it('V4: a bare read, update or delete on a tenant table, or an insert without tenant_id', () => {
+    const repo = `${MATTERS}.repository.ts`
+    expect(rules(edit(repo, (t) => `${t}\nexport const all = (db: Executor) => db('matters').select();\n`))).toEqual(['V4'])
+    expect(rules(edit(repo, (t) => `${t}\nexport const gone = (db: Executor) => db(TABLE).del();\n`))).toEqual(['V4'])
+    expect(rules(edit(repo, (t) => t.replace('tenant_id: tenantId, ', '')))).toEqual(['V4'])
+    expect(rules(edit(`${MATTERS}.service.ts`, (t) => `${t}\nexport const all = () => db('matters');\n`))).toEqual(['V4'])
+  })
+
+  it('V5: an edited, deleted or out-of-order migration, and a badly named one', () => {
+    const path = 'apps/api/src/db/migrations/20260101000004_create_matters.ts'
+    const history: MigrationHistory = Object.fromEntries(base.filter((s) => s.path.includes('/db/migrations/')).map((s) => [s.path, s.text]))
+    expect(rules(base, history)).toEqual([])
+    expect(rules(edit(path, (t) => `${t}// changed\n`), history)).toEqual(['V5'])
+    expect(rules(base.filter((s) => s.path !== path), history)).toEqual(['V5'])
+    const added = { path: 'apps/api/src/db/migrations/20250101000000_old.ts', text: 'export async function up() {}\nexport async function down() {}\n' }
+    expect(rules([...base, added], history)).toEqual(['V5'])
+    expect(rules([...base, { path: 'apps/api/src/db/migrations/add_things.ts', text: added.text }])).toEqual(['V5'])
+    expect(rules([...base, { path: 'apps/api/src/db/migrations/20270101000000_no_down.ts', text: 'export async function up() {}\n' }])).toEqual(['V5'])
+  })
+
+  it('V6: fetch outside api.ts, or a component importing api.ts', () => {
+    expect(rules(edit('apps/web/src/features/matters/MattersPage.tsx', (t) => `${t}\nexport const x = () => fetch('/a');\n`))).toEqual(['V6'])
+    expect(rules(edit('apps/web/src/features/matters/queries.ts', (t) => `${t}\nexport const y = () => fetch('/a');\n`))).toEqual(['V6'])
+    expect(rules(edit('apps/web/src/features/matters/MattersPage.tsx', (t) => `import { fetchMatters } from './api';\n${t}`))).toEqual(['V6'])
+  })
+
+  it('V7: zod or a contract shape outside packages/contracts, or a contract missing from the index', () => {
+    expect(rules(edit(`${MATTERS}.routes.ts`, (t) => `import { z } from 'zod';\n${t}`))).toEqual(['V7'])
+    expect(rules(edit(`${MATTERS}.service.ts`, (t) => `${t}\ntype CreateMatterInput = { title: string };\n`))).toEqual(['V7'])
+    expect(rules(edit('apps/web/src/features/matters/queries.ts', (t) => `${t}\nconst MatterListQuery = {};\n`))).toEqual(['V7'])
+    expect(rules(edit('packages/contracts/src/index.ts', (t) => t.replace("export * from './matters';\n", '')))).toEqual(['V7'])
+  })
+
+  it('V8: a module without one of its three tests, or a page without its test', () => {
+    for (const kind of ['repository', 'service', 'routes']) {
+      expect(rules(base.filter((s) => s.path !== `${MATTERS}.${kind}.test.ts`))).toEqual(['V8'])
+    }
+    expect(rules(base.filter((s) => s.path !== 'apps/web/src/features/matters/MattersPage.test.tsx'))).toEqual(['V8'])
+  })
+
+  it('never reports the holdout rules and names the generator as the fix', () => {
+    const findings = check(
+      edit(`${MATTERS}.service.ts`, (t) => t.replace("await recordAudit(trx, { ...actor, action: 'create', entity: 'matter', entityId: matter.id });", '')),
+      NONE,
+    )
+    expect(findings).toEqual([])
+    const v8 = check(base.filter((s) => s.path !== `${MATTERS}.service.test.ts`), NONE)
+    expect(v8[0]).toMatchObject({ rule: 'V8', severity: 'error', fix: { schematic: 'default:resource-slice' } })
+    expect(v8[0]!.path).toStartWith('apps/api/src/modules/matters/')
+  })
+})
