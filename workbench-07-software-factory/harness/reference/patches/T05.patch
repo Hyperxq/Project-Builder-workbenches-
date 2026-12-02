@@ -1,0 +1,212 @@
+diff --git a/apps/api/src/db/migrations/20260105000001_add_closed_at_to_matters.ts b/apps/api/src/db/migrations/20260105000001_add_closed_at_to_matters.ts
+new file mode 100644
+index 0000000..d0d725a
+--- /dev/null
++++ b/apps/api/src/db/migrations/20260105000001_add_closed_at_to_matters.ts
+@@ -0,0 +1,13 @@
++import type { Knex } from 'knex';
++
++export async function up(db: Knex) {
++  await db.schema.alterTable('matters', (t) => {
++    t.timestamp('closed_at', { useTz: true }).nullable();
++  });
++}
++
++export async function down(db: Knex) {
++  await db.schema.alterTable('matters', (t) => {
++    t.dropColumn('closed_at');
++  });
++}
+diff --git a/apps/api/src/modules/matters/matters.repository.test.ts b/apps/api/src/modules/matters/matters.repository.test.ts
+index 96df334..e83aafa 100644
+--- a/apps/api/src/modules/matters/matters.repository.test.ts
++++ b/apps/api/src/modules/matters/matters.repository.test.ts
+@@ -57,6 +57,16 @@ describe('matters repository', () => {
+     expect(cleared?.clientId).toBeNull();
+   });
+ 
++  it('closes a matter, stamping closedAt, only inside its tenant', async () => {
++    const matter = await repository.insert(db, tenantId, { title: 'A', clientName: 'C' });
++    expect(matter.closedAt).toBeNull();
++    const closed = await repository.close(db, tenantId, matter.id);
++    expect(closed?.status).toBe('closed');
++    expect(closed?.closedAt).not.toBeNull();
++    const foreign = await repository.insert(db, otherTenantId, { title: 'A', clientName: 'C' });
++    expect(await repository.close(db, tenantId, foreign.id)).toBeUndefined();
++  });
++
+   it('soft deletes: the row stays but disappears from reads', async () => {
+     const matter = await repository.insert(db, tenantId, { title: 'A', clientName: 'C' });
+     expect(await repository.softDelete(db, tenantId, matter.id)).toBe(true);
+diff --git a/apps/api/src/modules/matters/matters.repository.ts b/apps/api/src/modules/matters/matters.repository.ts
+index ff00351..17871db 100644
+--- a/apps/api/src/modules/matters/matters.repository.ts
++++ b/apps/api/src/modules/matters/matters.repository.ts
+@@ -10,6 +10,7 @@ type MatterRow = {
+   client_name: string;
+   client_id: string | null;
+   status: Matter['status'];
++  closed_at: Date | null;
+   created_at: Date;
+   updated_at: Date;
+ };
+@@ -20,6 +21,7 @@ const toMatter = (row: MatterRow): Matter => ({
+   clientName: row.client_name,
+   clientId: row.client_id,
+   status: row.status,
++  closedAt: row.closed_at?.toISOString() ?? null,
+   createdAt: row.created_at.toISOString(),
+   updatedAt: row.updated_at.toISOString(),
+ });
+@@ -88,6 +90,14 @@ export async function update(
+   return row ? toMatter(row) : undefined;
+ }
+ 
++export async function close(db: Executor, tenantId: string, id: string) {
++  const [row] = (await scoped(db, TABLE, tenantId)
++    .where('id', id)
++    .update({ status: 'closed', closed_at: db.fn.now(), updated_at: db.fn.now() })
++    .returning('*')) as MatterRow[];
++  return row ? toMatter(row) : undefined;
++}
++
+ export async function softDelete(db: Executor, tenantId: string, id: string) {
+   const affected = await scoped(db, TABLE, tenantId)
+     .where('id', id)
+diff --git a/apps/api/src/modules/matters/matters.routes.test.ts b/apps/api/src/modules/matters/matters.routes.test.ts
+index 987d1d0..9e88db4 100644
+--- a/apps/api/src/modules/matters/matters.routes.test.ts
++++ b/apps/api/src/modules/matters/matters.routes.test.ts
+@@ -75,6 +75,29 @@ describe('matters routes', () => {
+     expect(malformed.status).toBe(400);
+   });
+ 
++  it('closes a matter with POST /:id/close', async () => {
++    const created = await request(app).post('/api/matters').set(admin).send({ title: 'A', clientName: 'B' });
++    expect(created.body.closedAt).toBeNull();
++    const closed = await request(app).post(`/api/matters/${created.body.id}/close`).set(admin);
++    expect(closed.status).toBe(200);
++    expect(closed.body).toMatchObject({ status: 'closed' });
++    expect(typeof closed.body.closedAt).toBe('string');
++    const again = await request(app).post(`/api/matters/${created.body.id}/close`).set(admin);
++    expect(again.status).toBe(409);
++    expect(again.body.error.code).toBe('conflict');
++  });
++
++  it('protects close with auth, access and tenant scope', async () => {
++    const created = await request(app).post('/api/matters').set(admin).send({ title: 'A', clientName: 'B' });
++    const path = `/api/matters/${created.body.id}/close`;
++    expect((await request(app).post(path)).status).toBe(401);
++    expect((await request(app).post(path).set(viewer)).status).toBe(403);
++    const otherTenant = await createTenant();
++    const other = authHeaders(await createMember(otherTenant, 'admin'), otherTenant);
++    expect((await request(app).post(path).set(other)).status).toBe(404);
++    expect((await request(app).post(`/api/matters/${randomUUID()}/close`).set(admin)).status).toBe(404);
++  });
++
+   it('paginates lists', async () => {
+     for (const title of ['A', 'B', 'C']) {
+       await request(app).post('/api/matters').set(admin).send({ title, clientName: 'X' });
+diff --git a/apps/api/src/modules/matters/matters.routes.ts b/apps/api/src/modules/matters/matters.routes.ts
+index 382e34c..7642265 100644
+--- a/apps/api/src/modules/matters/matters.routes.ts
++++ b/apps/api/src/modules/matters/matters.routes.ts
+@@ -27,6 +27,10 @@ mattersRouter.patch('/:id', requireAuth, requireAccess('matters:update'), async
+   res.json(await service.updateMatter(actor(req), MatterIdParam.parse(req.params).id, input));
+ });
+ 
++mattersRouter.post('/:id/close', requireAuth, requireAccess('matters:update'), async (req, res) => {
++  res.json(await service.closeMatter(actor(req), MatterIdParam.parse(req.params).id));
++});
++
+ mattersRouter.delete('/:id', requireAuth, requireAccess('matters:delete'), async (req, res) => {
+   await service.deleteMatter(actor(req), MatterIdParam.parse(req.params).id);
+   res.status(204).end();
+diff --git a/apps/api/src/modules/matters/matters.service.test.ts b/apps/api/src/modules/matters/matters.service.test.ts
+index e20499b..1db48d0 100644
+--- a/apps/api/src/modules/matters/matters.service.test.ts
++++ b/apps/api/src/modules/matters/matters.service.test.ts
+@@ -62,6 +62,17 @@ describe('matters service', () => {
+     });
+   });
+ 
++  it('closes a matter once, audits it and refuses to close it again', async () => {
++    const matter = await service.createMatter(actor, { title: 'A', clientName: 'C' });
++    const closed = await service.closeMatter(actor, matter.id);
++    expect(closed.status).toBe('closed');
++    expect(closed.closedAt).not.toBeNull();
++    expect(await db('audit_log').where({ action: 'update', entity_id: matter.id })).toHaveLength(1);
++    await expect(service.closeMatter(actor, matter.id)).rejects.toMatchObject({ status: 409 });
++    expect(await db('audit_log').where({ action: 'update', entity_id: matter.id })).toHaveLength(1);
++    await expect(service.closeMatter(actor, randomUUID())).rejects.toMatchObject({ status: 404 });
++  });
++
+   it('lists a page with totals', async () => {
+     await service.createMatter(actor, { title: 'A', clientName: 'C' });
+     await service.createMatter(actor, { title: 'B', clientName: 'C' });
+diff --git a/apps/api/src/modules/matters/matters.service.ts b/apps/api/src/modules/matters/matters.service.ts
+index fc9498a..f04773a 100644
+--- a/apps/api/src/modules/matters/matters.service.ts
++++ b/apps/api/src/modules/matters/matters.service.ts
+@@ -2,7 +2,7 @@ import type { CreateMatterInput, MatterListQuery, UpdateMatterInput } from '@bas
+ import { recordAudit } from '../../audit/audit-log';
+ import { db } from '../../db/knex';
+ import type { Executor } from '../../db/tenant-scope';
+-import { notFound } from '../../http/errors';
++import { AppError, notFound } from '../../http/errors';
+ import { parsePagination, toPage } from '../../http/pagination';
+ import { logger } from '../../logging/logger';
+ import * as clientsRepository from '../clients/clients.repository';
+@@ -49,6 +49,20 @@ export function updateMatter(actor: Actor, id: string, input: UpdateMatterInput)
+   });
+ }
+ 
++export function closeMatter(actor: Actor, id: string) {
++  return db.transaction(async (trx) => {
++    const current = await repository.findById(trx, actor.tenantId, id);
++    if (!current) throw notFound('Matter');
++    if (current.status === 'closed') {
++      throw new AppError(409, 'conflict', 'Matter is already closed');
++    }
++    const matter = (await repository.close(trx, actor.tenantId, id))!;
++    await recordAudit(trx, { ...actor, action: 'update', entity: 'matter', entityId: id });
++    logger.info('matter_closed', { matterId: id });
++    return matter;
++  });
++}
++
+ export function deleteMatter(actor: Actor, id: string) {
+   return db.transaction(async (trx) => {
+     const deleted = await repository.softDelete(trx, actor.tenantId, id);
+diff --git a/apps/web/src/mocks/handlers.ts b/apps/web/src/mocks/handlers.ts
+index c420775..c9988a5 100644
+--- a/apps/web/src/mocks/handlers.ts
++++ b/apps/web/src/mocks/handlers.ts
+@@ -7,6 +7,7 @@ const matters: Matter[] = Array.from({ length: 12 }, (_, i) => ({
+   clientName: 'Initech',
+   clientId: null,
+   status: 'open',
++  closedAt: null,
+   createdAt: '2026-01-01T00:00:00.000Z',
+   updatedAt: '2026-01-01T00:00:00.000Z',
+ }));
+@@ -30,6 +31,7 @@ export const mattersHandlers = [
+       ...input,
+       clientId: null,
+       status: 'open',
++      closedAt: null,
+       createdAt: new Date().toISOString(),
+       updatedAt: new Date().toISOString(),
+     };
+diff --git a/packages/contracts/src/matters.ts b/packages/contracts/src/matters.ts
+index 7ca1dd7..b3fef04 100644
+--- a/packages/contracts/src/matters.ts
++++ b/packages/contracts/src/matters.ts
+@@ -9,6 +9,7 @@ export const MatterSchema = z.object({
+   clientName: z.string(),
+   clientId: z.uuid().nullable(),
+   status: MatterStatusSchema,
++  closedAt: z.string().nullable(),
+   createdAt: z.string(),
+   updatedAt: z.string(),
+ });

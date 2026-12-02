@@ -1,0 +1,257 @@
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+index 03caa03..3bc1c34 100644
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -1,6 +1,7 @@
+ import express from 'express';
+ import { errorMiddleware } from './http/errors';
+ import { clientsRouter } from './modules/clients/clients.routes';
++import { dashboardRouter } from './modules/dashboard/dashboard.routes';
+ import { deadlinesRouter } from './modules/deadlines/deadlines.routes';
+ import { documentsRouter } from './modules/documents/documents.routes';
+ import { invoicesRouter } from './modules/invoices/invoices.routes';
+@@ -21,6 +22,7 @@ export function buildApp() {
+   app.use('/api/time-entries', timeEntriesRouter);
+   app.use('/api/invoices', invoicesRouter);
+   app.use('/api/notes', notesRouter);
++  app.use('/api/dashboard', dashboardRouter);
+   app.use(errorMiddleware);
+   return app;
+ }
+diff --git a/apps/api/src/modules/dashboard/dashboard.repository.test.ts b/apps/api/src/modules/dashboard/dashboard.repository.test.ts
+new file mode 100644
+index 0000000..f7147ec
+--- /dev/null
++++ b/apps/api/src/modules/dashboard/dashboard.repository.test.ts
+@@ -0,0 +1,46 @@
++import { beforeEach, describe, expect, it } from 'vitest';
++import { db } from '../../db/knex';
++import { createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
++import * as timeEntriesRepository from '../time-entries/time-entries.repository';
++import * as repository from './dashboard.repository';
++
++describe('dashboard repository', () => {
++  let tenantId: string;
++  let otherTenantId: string;
++
++  beforeEach(async () => {
++    await resetDb();
++    tenantId = await createTenant('A');
++    otherTenantId = await createTenant('B');
++  });
++
++  it('counts matters by status inside the tenant, ignoring soft deleted ones', async () => {
++    const open = await mattersRepository.insert(db, tenantId, { title: 'A', clientName: 'C' });
++    const closed = await mattersRepository.insert(db, tenantId, { title: 'B', clientName: 'C' });
++    const deleted = await mattersRepository.insert(db, tenantId, { title: 'D', clientName: 'C' });
++    await mattersRepository.close(db, tenantId, closed.id);
++    await mattersRepository.softDelete(db, tenantId, deleted.id);
++    await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    expect(open.status).toBe('open');
++    expect(await repository.countMattersByStatus(db, tenantId)).toEqual({ open: 1, closed: 1 });
++  });
++
++  it('sums minutes worked inside [from, to) for the tenant only', async () => {
++    const matter = await mattersRepository.insert(db, tenantId, { title: 'A', clientName: 'C' });
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    const entry = (matterId: string, workedOn: string, minutes: number) => ({
++      matterId,
++      minutes,
++      description: 'Work',
++      workedOn,
++    });
++    await timeEntriesRepository.insert(db, tenantId, entry(matter.id, '2026-03-01', 60));
++    await timeEntriesRepository.insert(db, tenantId, entry(matter.id, '2026-03-31', 30));
++    await timeEntriesRepository.insert(db, tenantId, entry(matter.id, '2026-04-01', 500));
++    await timeEntriesRepository.insert(db, tenantId, entry(matter.id, '2026-02-28', 500));
++    await timeEntriesRepository.insert(db, otherTenantId, entry(foreign.id, '2026-03-10', 500));
++    expect(await repository.sumMinutesWorked(db, tenantId, '2026-03-01', '2026-04-01')).toBe(90);
++    expect(await repository.sumMinutesWorked(db, tenantId, '2027-01-01', '2027-02-01')).toBe(0);
++  });
++});
+diff --git a/apps/api/src/modules/dashboard/dashboard.repository.ts b/apps/api/src/modules/dashboard/dashboard.repository.ts
+new file mode 100644
+index 0000000..0abc92b
+--- /dev/null
++++ b/apps/api/src/modules/dashboard/dashboard.repository.ts
+@@ -0,0 +1,18 @@
++import { scoped, type Executor } from '../../db/tenant-scope';
++
++export async function countMattersByStatus(db: Executor, tenantId: string) {
++  const rows = (await scoped(db, 'matters', tenantId)
++    .select('status')
++    .count({ count: '*' })
++    .groupBy('status')) as unknown as { status: string; count: string }[];
++  return Object.fromEntries(rows.map((row) => [row.status, Number(row.count)]));
++}
++
++// `from` is inclusive and `to` exclusive, both YYYY-MM-DD.
++export async function sumMinutesWorked(db: Executor, tenantId: string, from: string, to: string) {
++  const rows = (await scoped(db, 'time_entries', tenantId)
++    .where('worked_on', '>=', from)
++    .where('worked_on', '<', to)
++    .sum({ total: 'minutes' })) as unknown as { total: string | null }[];
++  return Number(rows[0]?.total ?? 0);
++}
+diff --git a/apps/api/src/modules/dashboard/dashboard.routes.test.ts b/apps/api/src/modules/dashboard/dashboard.routes.test.ts
+new file mode 100644
+index 0000000..554fd04
+--- /dev/null
++++ b/apps/api/src/modules/dashboard/dashboard.routes.test.ts
+@@ -0,0 +1,47 @@
++import { randomUUID } from 'node:crypto';
++import request from 'supertest';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { buildApp } from '../../app';
++import { authHeaders, createMember, createTenant, resetDb } from '../../test/helpers';
++
++const app = buildApp();
++
++describe('dashboard routes', () => {
++  let tenantId: string;
++  let admin: Record<string, string>;
++  let viewer: Record<string, string>;
++
++  beforeEach(async () => {
++    await resetDb();
++    tenantId = await createTenant();
++    admin = authHeaders(await createMember(tenantId, 'admin'), tenantId);
++    viewer = authHeaders(await createMember(tenantId, 'viewer'), tenantId);
++  });
++
++  it('answers 401 without credentials and 403 without membership', async () => {
++    expect((await request(app).get('/api/dashboard')).status).toBe(401);
++    expect((await request(app).get('/api/dashboard').set(authHeaders(randomUUID(), tenantId))).status).toBe(403);
++  });
++
++  it('reports the matter counts and this month hours to any member', async () => {
++    const matter = await request(app).post('/api/matters').set(admin).send({ title: 'A', clientName: 'C' });
++    await request(app).post('/api/matters').set(admin).send({ title: 'B', clientName: 'C' });
++    await request(app).post(`/api/matters/${matter.body.id}/close`).set(admin);
++    const today = new Date().toISOString().slice(0, 10);
++    await request(app)
++      .post('/api/time-entries')
++      .set(admin)
++      .send({ matterId: matter.body.id, minutes: 90, description: 'Work', workedOn: today });
++    const res = await request(app).get('/api/dashboard').set(viewer);
++    expect(res.status).toBe(200);
++    expect(res.body).toEqual({ matters: { open: 1, closed: 1 }, hoursThisMonth: 1.5 });
++  });
++
++  it('never counts another tenant data', async () => {
++    const otherTenant = await createTenant();
++    const other = authHeaders(await createMember(otherTenant, 'admin'), otherTenant);
++    await request(app).post('/api/matters').set(other).send({ title: 'X', clientName: 'Y' });
++    const res = await request(app).get('/api/dashboard').set(admin);
++    expect(res.body).toEqual({ matters: { open: 0, closed: 0 }, hoursThisMonth: 0 });
++  });
++});
+diff --git a/apps/api/src/modules/dashboard/dashboard.routes.ts b/apps/api/src/modules/dashboard/dashboard.routes.ts
+new file mode 100644
+index 0000000..3de6b4d
+--- /dev/null
++++ b/apps/api/src/modules/dashboard/dashboard.routes.ts
+@@ -0,0 +1,10 @@
++import { Router } from 'express';
++import { requireAccess } from '../../auth/require-access';
++import { requireAuth } from '../../auth/require-auth';
++import * as service from './dashboard.service';
++
++export const dashboardRouter = Router();
++
++dashboardRouter.get('/', requireAuth, requireAccess('dashboard:read'), async (req, res) => {
++  res.json(await service.getDashboard(req.tenantId!));
++});
+diff --git a/apps/api/src/modules/dashboard/dashboard.service.test.ts b/apps/api/src/modules/dashboard/dashboard.service.test.ts
+new file mode 100644
+index 0000000..e3d550d
+--- /dev/null
++++ b/apps/api/src/modules/dashboard/dashboard.service.test.ts
+@@ -0,0 +1,40 @@
++import { beforeEach, describe, expect, it } from 'vitest';
++import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as mattersService from '../matters/matters.service';
++import * as timeEntriesService from '../time-entries/time-entries.service';
++import * as service from './dashboard.service';
++
++describe('dashboard service', () => {
++  let actor: { tenantId: string; actorId: string };
++
++  beforeEach(async () => {
++    await resetDb();
++    const tenantId = await createTenant();
++    actor = { tenantId, actorId: await createMember(tenantId) };
++  });
++
++  it('reports zeros for an empty tenant', async () => {
++    expect(await service.getDashboard(actor.tenantId)).toEqual({
++      matters: { open: 0, closed: 0 },
++      hoursThisMonth: 0,
++    });
++  });
++
++  it('counts matters per status and sums the hours of the current UTC month', async () => {
++    const a = await mattersService.createMatter(actor, { title: 'A', clientName: 'C' });
++    const b = await mattersService.createMatter(actor, { title: 'B', clientName: 'C' });
++    await mattersService.closeMatter(actor, b.id);
++    const log = (workedOn: string, minutes: number) =>
++      timeEntriesService.createTimeEntry(actor, { matterId: a.id, minutes, description: 'Work', workedOn });
++    await log('2026-03-01', 90);
++    await log('2026-03-31', 100);
++    await log('2026-04-01', 600);
++    const march = new Date('2026-03-15T12:00:00Z');
++    expect(await service.getDashboard(actor.tenantId, march)).toEqual({
++      matters: { open: 1, closed: 1 },
++      hoursThisMonth: 3.17,
++    });
++    const december = new Date('2026-12-31T23:59:59Z');
++    expect((await service.getDashboard(actor.tenantId, december)).hoursThisMonth).toBe(0);
++  });
++});
+diff --git a/apps/api/src/modules/dashboard/dashboard.service.ts b/apps/api/src/modules/dashboard/dashboard.service.ts
+new file mode 100644
+index 0000000..31e4023
+--- /dev/null
++++ b/apps/api/src/modules/dashboard/dashboard.service.ts
+@@ -0,0 +1,18 @@
++import type { Dashboard } from '@base/contracts';
++import { db } from '../../db/knex';
++import * as repository from './dashboard.repository';
++
++const isoDay = (year: number, month: number) => new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
++
++export async function getDashboard(tenantId: string, now = new Date()): Promise<Dashboard> {
++  const from = isoDay(now.getUTCFullYear(), now.getUTCMonth());
++  const to = isoDay(now.getUTCFullYear(), now.getUTCMonth() + 1);
++  const [byStatus, minutes] = await Promise.all([
++    repository.countMattersByStatus(db, tenantId),
++    repository.sumMinutesWorked(db, tenantId, from, to),
++  ]);
++  return {
++    matters: { open: byStatus.open ?? 0, closed: byStatus.closed ?? 0 },
++    hoursThisMonth: Math.round((minutes / 60) * 100) / 100,
++  };
++}
+diff --git a/packages/contracts/src/dashboard.ts b/packages/contracts/src/dashboard.ts
+new file mode 100644
+index 0000000..51075e1
+--- /dev/null
++++ b/packages/contracts/src/dashboard.ts
+@@ -0,0 +1,7 @@
++import { z } from 'zod';
++
++export const DashboardSchema = z.object({
++  matters: z.object({ open: z.number().int(), closed: z.number().int() }),
++  hoursThisMonth: z.number(),
++});
++export type Dashboard = z.infer<typeof DashboardSchema>;
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 9f6c10b..812c404 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -6,3 +6,4 @@ export * from './deadlines';
+ export * from './time-entries';
+ export * from './invoices';
+ export * from './notes';
++export * from './dashboard';

@@ -1,0 +1,810 @@
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+index 73d3e6c..a2bd89a 100644
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -4,6 +4,7 @@ import { clientsRouter } from './modules/clients/clients.routes';
+ import { deadlinesRouter } from './modules/deadlines/deadlines.routes';
+ import { documentsRouter } from './modules/documents/documents.routes';
+ import { mattersRouter } from './modules/matters/matters.routes';
++import { timeEntriesRouter } from './modules/time-entries/time-entries.routes';
+ 
+ export function buildApp() {
+   const app = express();
+@@ -15,6 +16,7 @@ export function buildApp() {
+   app.use('/api/clients', clientsRouter);
+   app.use('/api/documents', documentsRouter);
+   app.use('/api/deadlines', deadlinesRouter);
++  app.use('/api/time-entries', timeEntriesRouter);
+   app.use(errorMiddleware);
+   return app;
+ }
+diff --git a/apps/api/src/db/migrations/20260107000001_create_time_entries.ts b/apps/api/src/db/migrations/20260107000001_create_time_entries.ts
+new file mode 100644
+index 0000000..26bee0e
+--- /dev/null
++++ b/apps/api/src/db/migrations/20260107000001_create_time_entries.ts
+@@ -0,0 +1,20 @@
++import type { Knex } from 'knex';
++
++export async function up(db: Knex) {
++  await db.schema.createTable('time_entries', (t) => {
++    t.uuid('id').primary().defaultTo(db.raw('gen_random_uuid()'));
++    t.uuid('tenant_id').notNullable().references('tenants.id');
++    t.uuid('matter_id').notNullable().references('matters.id');
++    t.integer('minutes').notNullable();
++    t.text('description').notNullable();
++    t.date('worked_on').notNullable();
++    t.timestamp('created_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
++    t.timestamp('updated_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
++    t.timestamp('deleted_at', { useTz: true }).nullable();
++    t.index(['tenant_id', 'matter_id', 'worked_on']);
++  });
++}
++
++export async function down(db: Knex) {
++  await db.schema.dropTable('time_entries');
++}
+diff --git a/apps/api/src/modules/time-entries/time-entries.repository.test.ts b/apps/api/src/modules/time-entries/time-entries.repository.test.ts
+new file mode 100644
+index 0000000..bbccfd3
+--- /dev/null
++++ b/apps/api/src/modules/time-entries/time-entries.repository.test.ts
+@@ -0,0 +1,63 @@
++import { randomUUID } from 'node:crypto';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { db } from '../../db/knex';
++import { createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
++import * as repository from './time-entries.repository';
++
++const page = { page: 1, pageSize: 10, offset: 0 };
++
++describe('time entries repository', () => {
++  let tenantId: string;
++  let otherTenantId: string;
++  let matterId: string;
++
++  beforeEach(async () => {
++    await resetDb();
++    tenantId = await createTenant('A');
++    otherTenantId = await createTenant('B');
++    matterId = (await mattersRepository.insert(db, tenantId, { title: 'M', clientName: 'C' })).id;
++  });
++
++  const input = (workedOn = '2026-03-07') => ({ matterId, minutes: 30, description: 'Draft motion', workedOn });
++
++  it('inserts and finds a time entry, keeping the worked day as YYYY-MM-DD', async () => {
++    const timeEntry = await repository.insert(db, tenantId, input());
++    expect(timeEntry.workedOn).toBe('2026-03-07');
++    expect(await repository.findById(db, tenantId, timeEntry.id)).toEqual(timeEntry);
++  });
++
++  it('lists only the time entries of the given matter and tenant, latest worked day first', async () => {
++    const late = await repository.insert(db, tenantId, input('2026-05-01'));
++    const early = await repository.insert(db, tenantId, input('2026-04-01'));
++    const otherMatter = await mattersRepository.insert(db, tenantId, { title: 'N', clientName: 'C' });
++    await repository.insert(db, tenantId, { ...input(), matterId: otherMatter.id });
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
++    const result = await repository.list(db, tenantId, matterId, page);
++    expect(result.items.map((d) => d.id)).toEqual([late.id, early.id]);
++    expect(result.total).toBe(2);
++  });
++
++  it('paginates and counts the full set', async () => {
++    for (let i = 1; i <= 3; i++) await repository.insert(db, tenantId, input(`2026-04-0${i}`));
++    const result = await repository.list(db, tenantId, matterId, { page: 2, pageSize: 2, offset: 2 });
++    expect(result.items).toHaveLength(1);
++    expect(result.total).toBe(3);
++  });
++
++  it('soft deletes: the row stays but disappears from reads', async () => {
++    const timeEntry = await repository.insert(db, tenantId, input());
++    expect(await repository.softDelete(db, tenantId, timeEntry.id)).toBe(true);
++    expect(await repository.findById(db, tenantId, timeEntry.id)).toBeUndefined();
++    expect((await db('time_entries').where({ id: timeEntry.id }).first()).deleted_at).not.toBeNull();
++  });
++
++  it('does not update or delete across tenants', async () => {
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    const timeEntry = await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
++    expect(await repository.update(db, tenantId, timeEntry.id, { description: 'Z' })).toBeUndefined();
++    expect(await repository.softDelete(db, tenantId, timeEntry.id)).toBe(false);
++    expect(await repository.softDelete(db, tenantId, randomUUID())).toBe(false);
++  });
++});
+diff --git a/apps/api/src/modules/time-entries/time-entries.repository.ts b/apps/api/src/modules/time-entries/time-entries.repository.ts
+new file mode 100644
+index 0000000..1d8654e
+--- /dev/null
++++ b/apps/api/src/modules/time-entries/time-entries.repository.ts
+@@ -0,0 +1,87 @@
++import type { TimeEntry } from '@base/contracts';
++import { scoped, type Executor } from '../../db/tenant-scope';
++import type { PageParams } from '../../http/pagination';
++
++const TABLE = 'time_entries';
++
++type TimeEntryRow = {
++  id: string;
++  matter_id: string;
++  minutes: number;
++  description: string;
++  worked_on: string;
++  created_at: Date;
++  updated_at: Date;
++};
++
++const toTimeEntry = (row: TimeEntryRow): TimeEntry => ({
++  id: row.id,
++  matterId: row.matter_id,
++  minutes: row.minutes,
++  description: row.description,
++  workedOn: row.worked_on,
++  createdAt: row.created_at.toISOString(),
++  updatedAt: row.updated_at.toISOString(),
++});
++
++export async function list(db: Executor, tenantId: string, matterId: string, page: PageParams) {
++  const base = () => scoped(db, TABLE, tenantId).where('matter_id', matterId);
++  const counted = (await base().count({ count: '*' })) as unknown as { count: string }[];
++  const count = counted[0]?.count ?? '0';
++  const rows = (await base()
++    .orderBy([
++      { column: 'worked_on', order: 'desc' },
++      { column: 'created_at', order: 'desc' },
++      { column: 'id', order: 'asc' },
++    ])
++    .limit(page.pageSize)
++    .offset(page.offset)) as TimeEntryRow[];
++  return { items: rows.map(toTimeEntry), total: Number(count) };
++}
++
++export async function findById(db: Executor, tenantId: string, id: string) {
++  const row = (await scoped(db, TABLE, tenantId).where('id', id).first()) as TimeEntryRow | undefined;
++  return row ? toTimeEntry(row) : undefined;
++}
++
++export async function insert(
++  db: Executor,
++  tenantId: string,
++  input: { matterId: string; minutes: number; description: string; workedOn: string },
++) {
++  const [row] = (await db(TABLE)
++    .insert({
++      tenant_id: tenantId,
++      matter_id: input.matterId,
++      minutes: input.minutes,
++      description: input.description,
++      worked_on: input.workedOn,
++    })
++    .returning('*')) as TimeEntryRow[];
++  return toTimeEntry(row!);
++}
++
++export async function update(
++  db: Executor,
++  tenantId: string,
++  id: string,
++  patch: { minutes?: number; description?: string; workedOn?: string },
++) {
++  const [row] = (await scoped(db, TABLE, tenantId)
++    .where('id', id)
++    .update({
++      ...(patch.minutes !== undefined && { minutes: patch.minutes }),
++      ...(patch.description !== undefined && { description: patch.description }),
++      ...(patch.workedOn !== undefined && { worked_on: patch.workedOn }),
++      updated_at: db.fn.now(),
++    })
++    .returning('*')) as TimeEntryRow[];
++  return row ? toTimeEntry(row) : undefined;
++}
++
++export async function softDelete(db: Executor, tenantId: string, id: string) {
++  const affected = await scoped(db, TABLE, tenantId)
++    .where('id', id)
++    .update({ deleted_at: db.fn.now(), updated_at: db.fn.now() });
++  return affected > 0;
++}
+diff --git a/apps/api/src/modules/time-entries/time-entries.routes.test.ts b/apps/api/src/modules/time-entries/time-entries.routes.test.ts
+new file mode 100644
+index 0000000..21155f2
+--- /dev/null
++++ b/apps/api/src/modules/time-entries/time-entries.routes.test.ts
+@@ -0,0 +1,74 @@
++import { randomUUID } from 'node:crypto';
++import request from 'supertest';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { buildApp } from '../../app';
++import { db } from '../../db/knex';
++import { authHeaders, createMember, createTenant, resetDb } from '../../test/helpers';
++
++const app = buildApp();
++
++describe('time entries routes', () => {
++  let tenantId: string;
++  let admin: Record<string, string>;
++  let viewer: Record<string, string>;
++  let matterId: string;
++
++  beforeEach(async () => {
++    await resetDb();
++    tenantId = await createTenant();
++    admin = authHeaders(await createMember(tenantId, 'admin'), tenantId);
++    viewer = authHeaders(await createMember(tenantId, 'viewer'), tenantId);
++    matterId = (await request(app).post('/api/matters').set(admin).send({ title: 'M', clientName: 'C' })).body.id;
++  });
++
++  const body = (workedOn = '2026-03-07') => ({ matterId, minutes: 30, description: 'Draft motion', workedOn });
++
++  it('answers 401 without credentials and 403 without membership', async () => {
++    expect((await request(app).get(`/api/time-entries?matterId=${matterId}`)).status).toBe(401);
++    const stranger = authHeaders(randomUUID(), tenantId);
++    expect((await request(app).get(`/api/time-entries?matterId=${matterId}`).set(stranger)).status).toBe(403);
++  });
++
++  it('lets a viewer read but not create', async () => {
++    expect((await request(app).get(`/api/time-entries?matterId=${matterId}`).set(viewer)).status).toBe(200);
++    expect((await request(app).post('/api/time-entries').set(viewer).send(body())).status).toBe(403);
++  });
++
++  it('creates, lists by worked day, updates and deletes a time entry', async () => {
++    const late = await request(app).post('/api/time-entries').set(admin).send(body('2026-05-01'));
++    const early = await request(app).post('/api/time-entries').set(admin).send(body('2026-04-01'));
++    expect(early.status).toBe(201);
++    expect(early.body).toMatchObject({ matterId, minutes: 30, description: 'Draft motion', workedOn: '2026-04-01' });
++    const list = await request(app).get(`/api/time-entries?matterId=${matterId}`).set(admin);
++    expect(list.body.items.map((d: { id: string }) => d.id)).toEqual([late.body.id, early.body.id]);
++    expect(list.body).toMatchObject({ page: 1, pageSize: 25, total: 2 });
++    const patched = await request(app).patch(`/api/time-entries/${late.body.id}`).set(admin).send({ description: 'Appeal' });
++    expect(patched.body.description).toBe('Appeal');
++    expect((await request(app).delete(`/api/time-entries/${late.body.id}`).set(admin)).status).toBe(204);
++    expect((await request(app).delete(`/api/time-entries/${late.body.id}`).set(admin)).status).toBe(404);
++    expect(await db('audit_log').where({ entity: 'time_entry' }).count({ count: '*' }).first()).toMatchObject({
++      count: '4',
++    });
++  });
++
++  it('rejects invalid input and a missing matterId filter with the error envelope', async () => {
++    const bad = await request(app).post('/api/time-entries').set(admin).send({ ...body(), workedOn: '2026-13-40' });
++    expect(bad.status).toBe(400);
++    for (const minutes of [0, 1441, 1.5, '30']) {
++      expect((await request(app).post('/api/time-entries').set(admin).send({ ...body(), minutes })).status).toBe(400);
++    }
++    expect(bad.body.error.code).toBe('validation_error');
++    expect((await request(app).get('/api/time-entries').set(admin)).status).toBe(400);
++  });
++
++  it('answers 404 for another tenant matter and hides foreign time entries', async () => {
++    const otherTenant = await createTenant();
++    const other = authHeaders(await createMember(otherTenant, 'admin'), otherTenant);
++    const foreignMatter = (await request(app).post('/api/matters').set(other).send({ title: 'X', clientName: 'Y' })).body.id;
++    const res = await request(app).post('/api/time-entries').set(admin).send({ ...body(), matterId: foreignMatter });
++    expect(res.status).toBe(404);
++    const created = await request(app).post('/api/time-entries').set(other).send({ ...body(), matterId: foreignMatter });
++    expect((await request(app).patch(`/api/time-entries/${created.body.id}`).set(admin).send({ description: 'Z' })).status).toBe(404);
++    expect((await request(app).get(`/api/time-entries?matterId=${foreignMatter}`).set(admin)).body.total).toBe(0);
++  });
++});
+diff --git a/apps/api/src/modules/time-entries/time-entries.routes.ts b/apps/api/src/modules/time-entries/time-entries.routes.ts
+new file mode 100644
+index 0000000..c110893
+--- /dev/null
++++ b/apps/api/src/modules/time-entries/time-entries.routes.ts
+@@ -0,0 +1,33 @@
++import {
++  CreateTimeEntryInput,
++  TimeEntryIdParam,
++  TimeEntryListQuery,
++  UpdateTimeEntryInput,
++} from '@base/contracts';
++import { Router } from 'express';
++import { requireAccess } from '../../auth/require-access';
++import { requireAuth } from '../../auth/require-auth';
++import * as service from './time-entries.service';
++
++export const timeEntriesRouter = Router();
++
++const actor = (req: Express.Request) => ({ tenantId: req.tenantId!, actorId: req.user!.id });
++
++timeEntriesRouter.get('/', requireAuth, requireAccess('time-entries:read'), async (req, res) => {
++  res.json(await service.listTimeEntries(req.tenantId!, TimeEntryListQuery.parse(req.query)));
++});
++
++timeEntriesRouter.post('/', requireAuth, requireAccess('time-entries:create'), async (req, res) => {
++  const input = CreateTimeEntryInput.parse(req.body);
++  res.status(201).json(await service.createTimeEntry(actor(req), input));
++});
++
++timeEntriesRouter.patch('/:id', requireAuth, requireAccess('time-entries:update'), async (req, res) => {
++  const input = UpdateTimeEntryInput.parse(req.body);
++  res.json(await service.updateTimeEntry(actor(req), TimeEntryIdParam.parse(req.params).id, input));
++});
++
++timeEntriesRouter.delete('/:id', requireAuth, requireAccess('time-entries:delete'), async (req, res) => {
++  await service.deleteTimeEntry(actor(req), TimeEntryIdParam.parse(req.params).id);
++  res.status(204).end();
++});
+diff --git a/apps/api/src/modules/time-entries/time-entries.service.test.ts b/apps/api/src/modules/time-entries/time-entries.service.test.ts
+new file mode 100644
+index 0000000..aa582ce
+--- /dev/null
++++ b/apps/api/src/modules/time-entries/time-entries.service.test.ts
+@@ -0,0 +1,59 @@
++import { randomUUID } from 'node:crypto';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { db } from '../../db/knex';
++import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as mattersService from '../matters/matters.service';
++import * as service from './time-entries.service';
++
++describe('time entries service', () => {
++  let actor: { tenantId: string; actorId: string };
++  let matterId: string;
++
++  beforeEach(async () => {
++    await resetDb();
++    const tenantId = await createTenant();
++    actor = { tenantId, actorId: await createMember(tenantId) };
++    matterId = (await mattersService.createMatter(actor, { title: 'M', clientName: 'C' })).id;
++  });
++
++  const input = () => ({ matterId, minutes: 30, description: 'Draft motion', workedOn: '2026-03-07' });
++
++  it('creates a time entry and one audit row', async () => {
++    const timeEntry = await service.createTimeEntry(actor, input());
++    const audit = await db('audit_log').where({ entity_id: timeEntry.id });
++    expect(audit).toHaveLength(1);
++    expect(audit[0]).toMatchObject({ action: 'create', entity: 'time_entry', actor_id: actor.actorId });
++  });
++
++  it('refuses a matter that does not exist in the tenant and writes nothing', async () => {
++    await expect(service.createTimeEntry(actor, { ...input(), matterId: randomUUID() })).rejects.toMatchObject({
++      status: 404,
++    });
++    expect(await db('time_entries')).toHaveLength(0);
++  });
++
++  it('updates and deletes softly, auditing each', async () => {
++    const timeEntry = await service.createTimeEntry(actor, input());
++    expect((await service.updateTimeEntry(actor, timeEntry.id, { workedOn: '2026-04-01' })).workedOn).toBe(
++      '2026-04-01',
++    );
++    await service.deleteTimeEntry(actor, timeEntry.id);
++    expect(await db('time_entries').where({ id: timeEntry.id }).whereNotNull('deleted_at')).toHaveLength(1);
++    expect(await db('audit_log').where({ entity_id: timeEntry.id })).toHaveLength(3);
++  });
++
++  it('rolls back everything when the audit write fails', async () => {
++    await expect(service.createTimeEntry({ ...actor, actorId: randomUUID() }, input())).rejects.toThrow();
++    expect(await db('time_entries')).toHaveLength(0);
++  });
++
++  it('lists a page with totals and reports not found for unknown ids', async () => {
++    await service.createTimeEntry(actor, input());
++    await service.createTimeEntry(actor, input());
++    const result = await service.listTimeEntries(actor.tenantId, { page: 1, pageSize: 1, matterId });
++    expect(result).toMatchObject({ page: 1, pageSize: 1, total: 2 });
++    await expect(service.updateTimeEntry(actor, randomUUID(), { description: 'Z' })).rejects.toMatchObject({
++      status: 404,
++    });
++  });
++});
+diff --git a/apps/api/src/modules/time-entries/time-entries.service.ts b/apps/api/src/modules/time-entries/time-entries.service.ts
+new file mode 100644
+index 0000000..02fb6ba
+--- /dev/null
++++ b/apps/api/src/modules/time-entries/time-entries.service.ts
+@@ -0,0 +1,45 @@
++import type { CreateTimeEntryInput, TimeEntryListQuery, UpdateTimeEntryInput } from '@base/contracts';
++import { recordAudit } from '../../audit/audit-log';
++import { db } from '../../db/knex';
++import { notFound } from '../../http/errors';
++import { parsePagination, toPage } from '../../http/pagination';
++import { logger } from '../../logging/logger';
++import * as mattersRepository from '../matters/matters.repository';
++import * as repository from './time-entries.repository';
++
++export type Actor = { tenantId: string; actorId: string };
++
++export async function listTimeEntries(tenantId: string, query: TimeEntryListQuery) {
++  const page = parsePagination(query);
++  const { items, total } = await repository.list(db, tenantId, query.matterId, page);
++  return toPage(items, total, page);
++}
++
++export function createTimeEntry(actor: Actor, input: CreateTimeEntryInput) {
++  return db.transaction(async (trx) => {
++    if (!(await mattersRepository.findById(trx, actor.tenantId, input.matterId))) {
++      throw notFound('Matter');
++    }
++    const timeEntry = await repository.insert(trx, actor.tenantId, input);
++    await recordAudit(trx, { ...actor, action: 'create', entity: 'time_entry', entityId: timeEntry.id });
++    logger.info('time_entry_created', { timeEntryId: timeEntry.id, matterId: timeEntry.matterId });
++    return timeEntry;
++  });
++}
++
++export function updateTimeEntry(actor: Actor, id: string, input: UpdateTimeEntryInput) {
++  return db.transaction(async (trx) => {
++    const timeEntry = await repository.update(trx, actor.tenantId, id, input);
++    if (!timeEntry) throw notFound('TimeEntry');
++    await recordAudit(trx, { ...actor, action: 'update', entity: 'time_entry', entityId: id });
++    return timeEntry;
++  });
++}
++
++export function deleteTimeEntry(actor: Actor, id: string) {
++  return db.transaction(async (trx) => {
++    const deleted = await repository.softDelete(trx, actor.tenantId, id);
++    if (!deleted) throw notFound('TimeEntry');
++    await recordAudit(trx, { ...actor, action: 'delete', entity: 'time_entry', entityId: id });
++  });
++}
+diff --git a/apps/api/src/test/helpers.ts b/apps/api/src/test/helpers.ts
+index 9e258b1..25d5e17 100644
+--- a/apps/api/src/test/helpers.ts
++++ b/apps/api/src/test/helpers.ts
+@@ -4,7 +4,7 @@ import { db } from '../db/knex';
+ export type Role = 'admin' | 'member' | 'viewer';
+ 
+ export async function resetDb() {
+-  await db.raw('TRUNCATE audit_log, clients, deadlines, documents, matters, memberships, users, tenants RESTART IDENTITY CASCADE');
++  await db.raw('TRUNCATE audit_log, clients, deadlines, documents, matters, memberships, time_entries, users, tenants RESTART IDENTITY CASCADE');
+ }
+ 
+ export async function createTenant(name = 'Tenant') {
+diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
+index 8ce1b21..1105c2e 100644
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -3,12 +3,14 @@ import { ClientsPage } from './features/clients/ClientsPage';
+ import { DeadlinesPage } from './features/deadlines/DeadlinesPage';
+ import { DocumentsPage } from './features/documents/DocumentsPage';
+ import { MattersPage } from './features/matters/MattersPage';
++import { TimeEntriesPage } from './features/time-entries/TimeEntriesPage';
+ 
+ const FEATURES: { id: string; label: string; page: ReactNode }[] = [
+   { id: 'matters', label: 'Matters', page: <MattersPage /> },
+   { id: 'clients', label: 'Clients', page: <ClientsPage /> },
+   { id: 'documents', label: 'Documents', page: <DocumentsPage /> },
+   { id: 'deadlines', label: 'Deadlines', page: <DeadlinesPage /> },
++  { id: 'time-entries', label: 'Time entries', page: <TimeEntriesPage /> },
+ ];
+ 
+ export function App() {
+diff --git a/apps/web/src/features/time-entries/TimeEntriesPage.test.tsx b/apps/web/src/features/time-entries/TimeEntriesPage.test.tsx
+new file mode 100644
+index 0000000..d94a987
+--- /dev/null
++++ b/apps/web/src/features/time-entries/TimeEntriesPage.test.tsx
+@@ -0,0 +1,36 @@
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import { render, screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { describe, expect, it } from 'vitest';
++import { TimeEntriesPage } from './TimeEntriesPage';
++
++function renderPage() {
++  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  render(
++    <QueryClientProvider client={client}>
++      <TimeEntriesPage />
++    </QueryClientProvider>,
++  );
++}
++
++describe('TimeEntriesPage', () => {
++  it('lists the time entries of the selected matter and paginates', async () => {
++    renderPage();
++    expect(await screen.findByText('Work item 1 - 30 min on 3/7/2026')).toBeInTheDocument();
++    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
++
++    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
++    expect(await screen.findByText(/Work item 11 - /)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
++  });
++
++  it('adds a time entry and shows it in the list', async () => {
++    renderPage();
++    await screen.findByText(/Work item 1 - /);
++    await userEvent.type(screen.getByLabelText('Minutes'), '90');
++    await userEvent.type(screen.getByLabelText('Description'), 'Hearing prep');
++    await userEvent.type(screen.getByLabelText('Worked on'), '2026-04-15');
++    await userEvent.click(screen.getByRole('button', { name: 'Add time entry' }));
++    expect(await screen.findByText('Hearing prep - 90 min on 4/15/2026')).toBeInTheDocument();
++  });
++});
+diff --git a/apps/web/src/features/time-entries/TimeEntriesPage.tsx b/apps/web/src/features/time-entries/TimeEntriesPage.tsx
+new file mode 100644
+index 0000000..bc284fb
+--- /dev/null
++++ b/apps/web/src/features/time-entries/TimeEntriesPage.tsx
+@@ -0,0 +1,102 @@
++import { useState, type FormEvent } from 'react';
++import { useMatters } from '../matters/queries';
++import { useCreateTimeEntry, useTimeEntries } from './queries';
++
++export function TimeEntriesPage() {
++  const [page, setPage] = useState(1);
++  const [chosenMatterId, setChosenMatterId] = useState<string>();
++  const [minutes, setMinutes] = useState('');
++  const [description, setDescription] = useState('');
++  const [workedOn, setWorkedOn] = useState('');
++  const matters = useMatters(1, 100);
++  const matterId = chosenMatterId ?? matters.data?.items[0]?.id;
++  const timeEntries = useTimeEntries(matterId, page);
++  const createTimeEntry = useCreateTimeEntry();
++
++  const submit = (event: FormEvent) => {
++    event.preventDefault();
++    if (!matterId) return;
++    createTimeEntry.mutate(
++      { matterId, minutes: Number(minutes), description, workedOn },
++      {
++        onSuccess: () => {
++          setMinutes('');
++          setDescription('');
++          setWorkedOn('');
++        },
++      },
++    );
++  };
++
++  const totalPages = timeEntries.data
++    ? Math.max(1, Math.ceil(timeEntries.data.total / timeEntries.data.pageSize))
++    : 1;
++
++  return (
++    <section>
++      <h1>Time entries</h1>
++      <label>
++        Matter
++        <select
++          value={matterId ?? ''}
++          onChange={(e) => {
++            setChosenMatterId(e.target.value);
++            setPage(1);
++          }}
++        >
++          {matters.data?.items.map((matter) => (
++            <option key={matter.id} value={matter.id}>
++              {matter.title}
++            </option>
++          ))}
++        </select>
++      </label>
++      <form onSubmit={submit}>
++        <label>
++          Minutes
++          <input
++            type="number"
++            min={1}
++            max={1440}
++            value={minutes}
++            onChange={(e) => setMinutes(e.target.value)}
++            required
++          />
++        </label>
++        <label>
++          Description
++          <input value={description} onChange={(e) => setDescription(e.target.value)} required />
++        </label>
++        <label>
++          Worked on
++          <input type="date" value={workedOn} onChange={(e) => setWorkedOn(e.target.value)} required />
++        </label>
++        <button type="submit" disabled={createTimeEntry.isPending || !matterId}>
++          Add time entry
++        </button>
++      </form>
++      {timeEntries.isError && <p role="alert">Could not load time entries.</p>}
++      {timeEntries.data && (
++        <>
++          <ul>
++            {timeEntries.data.items.map((entry) => (
++              <li key={entry.id}>
++                {entry.description} - {entry.minutes} min on{' '}
++                {new Date(`${entry.workedOn}T00:00:00`).toLocaleDateString('en-US')}
++              </li>
++            ))}
++          </ul>
++          <button onClick={() => setPage(page - 1)} disabled={page <= 1}>
++            Previous
++          </button>
++          <span>
++            Page {page} of {totalPages}
++          </span>
++          <button onClick={() => setPage(page + 1)} disabled={page >= totalPages}>
++            Next
++          </button>
++        </>
++      )}
++    </section>
++  );
++}
+diff --git a/apps/web/src/features/time-entries/api.ts b/apps/web/src/features/time-entries/api.ts
+new file mode 100644
+index 0000000..cd08bd2
+--- /dev/null
++++ b/apps/web/src/features/time-entries/api.ts
+@@ -0,0 +1,31 @@
++import {
++  TimeEntryPageSchema,
++  TimeEntrySchema,
++  type CreateTimeEntryInput,
++  type TimeEntryListQuery,
++} from '@base/contracts';
++import { authHeaders } from '../../lib/session';
++
++async function request(path: string, init?: RequestInit) {
++  const res = await fetch(path, {
++    ...init,
++    headers: { 'Content-Type': 'application/json', ...authHeaders() },
++  });
++  if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
++  return res.json();
++}
++
++export async function fetchTimeEntries(query: TimeEntryListQuery) {
++  const params = new URLSearchParams({
++    matterId: query.matterId,
++    page: String(query.page),
++    pageSize: String(query.pageSize),
++  });
++  return TimeEntryPageSchema.parse(await request(`/api/time-entries?${params}`));
++}
++
++export async function postTimeEntry(input: CreateTimeEntryInput) {
++  return TimeEntrySchema.parse(
++    await request('/api/time-entries', { method: 'POST', body: JSON.stringify(input) }),
++  );
++}
+diff --git a/apps/web/src/features/time-entries/queries.ts b/apps/web/src/features/time-entries/queries.ts
+new file mode 100644
+index 0000000..a293f3e
+--- /dev/null
++++ b/apps/web/src/features/time-entries/queries.ts
+@@ -0,0 +1,24 @@
++import type { CreateTimeEntryInput } from '@base/contracts';
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { fetchTimeEntries, postTimeEntry } from './api';
++
++export const timeEntryKeys = {
++  all: ['time-entries'] as const,
++  list: (matterId: string, page: number, pageSize: number) =>
++    [...timeEntryKeys.all, 'list', matterId, page, pageSize] as const,
++};
++
++export const useTimeEntries = (matterId: string | undefined, page: number, pageSize = 10) =>
++  useQuery({
++    queryKey: timeEntryKeys.list(matterId ?? '', page, pageSize),
++    queryFn: () => fetchTimeEntries({ matterId: matterId!, page, pageSize }),
++    enabled: matterId !== undefined,
++  });
++
++export function useCreateTimeEntry() {
++  const queryClient = useQueryClient();
++  return useMutation({
++    mutationFn: (input: CreateTimeEntryInput) => postTimeEntry(input),
++    onSuccess: () => queryClient.invalidateQueries({ queryKey: timeEntryKeys.all }),
++  });
++}
+diff --git a/apps/web/src/mocks/handlers.ts b/apps/web/src/mocks/handlers.ts
+index 097bf7c..6083a2b 100644
+--- a/apps/web/src/mocks/handlers.ts
++++ b/apps/web/src/mocks/handlers.ts
+@@ -1,5 +1,5 @@
+ import { http, HttpResponse } from 'msw';
+-import type { Client, Deadline, Document, Matter } from '@base/contracts';
++import type { Client, Deadline, Document, Matter, TimeEntry } from '@base/contracts';
+ 
+ const matters: Matter[] = Array.from({ length: 12 }, (_, i) => ({
+   id: `00000000-0000-4000-8000-0000000000${String(i + 10)}`,
+@@ -148,9 +148,50 @@ export const deadlinesHandlers = [
+   }),
+ ];
+ 
++const timeEntries: TimeEntry[] = Array.from({ length: 12 }, (_, i) => ({
++  id: `00000000-0000-4000-8000-0000000004${String(i + 10)}`,
++  matterId: matters[0]!.id,
++  minutes: 30,
++  description: `Work item ${i + 1}`,
++  workedOn: '2026-03-07',
++  createdAt: '2026-01-01T00:00:00.000Z',
++  updatedAt: '2026-01-01T00:00:00.000Z',
++}));
++
++export const timeEntriesHandlers = [
++  http.get('/api/time-entries', ({ request }) => {
++    const url = new URL(request.url);
++    const matterId = url.searchParams.get('matterId');
++    const page = Number(url.searchParams.get('page') ?? 1);
++    const pageSize = Number(url.searchParams.get('pageSize') ?? 10);
++    const own = timeEntries.filter((e) => e.matterId === matterId);
++    return HttpResponse.json({
++      items: own.slice((page - 1) * pageSize, page * pageSize),
++      page,
++      pageSize,
++      total: own.length,
++    });
++  }),
++  http.post('/api/time-entries', async ({ request }) => {
++    const input = (await request.json()) as Pick<
++      TimeEntry,
++      'matterId' | 'minutes' | 'description' | 'workedOn'
++    >;
++    const entry: TimeEntry = {
++      id: crypto.randomUUID(),
++      ...input,
++      createdAt: new Date().toISOString(),
++      updatedAt: new Date().toISOString(),
++    };
++    timeEntries.unshift(entry);
++    return HttpResponse.json(entry, { status: 201 });
++  }),
++];
++
+ export const handlers = [
+   ...mattersHandlers,
+   ...clientsHandlers,
+   ...documentsHandlers,
+   ...deadlinesHandlers,
++  ...timeEntriesHandlers,
+ ];
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 64009c1..3f36097 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -3,3 +3,4 @@ export * from './matters';
+ export * from './clients';
+ export * from './documents';
+ export * from './deadlines';
++export * from './time-entries';
+diff --git a/packages/contracts/src/time-entries.ts b/packages/contracts/src/time-entries.ts
+new file mode 100644
+index 0000000..541513a
+--- /dev/null
++++ b/packages/contracts/src/time-entries.ts
+@@ -0,0 +1,41 @@
++import { z } from 'zod';
++import { PaginationQuerySchema, paginated } from './common';
++
++export const TimeEntrySchema = z.object({
++  id: z.uuid(),
++  matterId: z.uuid(),
++  minutes: z.number().int(),
++  description: z.string(),
++  workedOn: z.string(),
++  createdAt: z.string(),
++  updatedAt: z.string(),
++});
++export type TimeEntry = z.infer<typeof TimeEntrySchema>;
++
++const Minutes = z.number().int().min(1).max(1440);
++const Description = z.string().trim().min(1).max(500);
++
++export const CreateTimeEntryInput = z.object({
++  matterId: z.uuid(),
++  minutes: Minutes,
++  description: Description,
++  workedOn: z.iso.date(),
++});
++export type CreateTimeEntryInput = z.infer<typeof CreateTimeEntryInput>;
++
++export const UpdateTimeEntryInput = z
++  .object({
++    minutes: Minutes,
++    description: Description,
++    workedOn: z.iso.date(),
++  })
++  .partial()
++  .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
++export type UpdateTimeEntryInput = z.infer<typeof UpdateTimeEntryInput>;
++
++export const TimeEntryListQuery = PaginationQuerySchema.extend({ matterId: z.uuid() });
++export type TimeEntryListQuery = z.infer<typeof TimeEntryListQuery>;
++
++export const TimeEntryPageSchema = paginated(TimeEntrySchema);
++
++export const TimeEntryIdParam = z.object({ id: z.uuid() });

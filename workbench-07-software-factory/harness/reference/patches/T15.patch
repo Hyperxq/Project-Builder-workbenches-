@@ -1,0 +1,149 @@
+diff --git a/apps/web/src/features/deadlines/DeadlinesPage.test.tsx b/apps/web/src/features/deadlines/DeadlinesPage.test.tsx
+index 891fb33..893efd5 100644
+--- a/apps/web/src/features/deadlines/DeadlinesPage.test.tsx
++++ b/apps/web/src/features/deadlines/DeadlinesPage.test.tsx
+@@ -18,7 +18,7 @@ function renderPage() {
+ describe('DeadlinesPage', () => {
+   it('lists the deadlines of the selected matter and paginates', async () => {
+     renderPage();
+-    expect(await screen.findByText('Deadline 1 - due 3/7/2026 - normal priority')).toBeInTheDocument();
++    expect(await screen.findByText('Deadline 1 - due 2026-03-07 - normal priority')).toBeInTheDocument();
+     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+ 
+     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+@@ -33,7 +33,7 @@ describe('DeadlinesPage', () => {
+     await userEvent.type(screen.getByLabelText('Due date'), '2026-04-15');
+     await userEvent.selectOptions(screen.getByLabelText('Priority'), 'high');
+     await userEvent.click(screen.getByRole('button', { name: 'Add deadline' }));
+-    expect(await screen.findByText('File appeal - due 4/15/2026 - high priority')).toBeInTheDocument();
++    expect(await screen.findByText('File appeal - due 2026-04-15 - high priority')).toBeInTheDocument();
+   });
+ 
+   it('asks the API for the chosen sort order', async () => {
+diff --git a/apps/web/src/features/deadlines/DeadlinesPage.tsx b/apps/web/src/features/deadlines/DeadlinesPage.tsx
+index e830748..14a4b58 100644
+--- a/apps/web/src/features/deadlines/DeadlinesPage.tsx
++++ b/apps/web/src/features/deadlines/DeadlinesPage.tsx
+@@ -1,5 +1,6 @@
+ import { DeadlinePrioritySchema, DeadlineSortSchema } from '@base/contracts';
+ import { useState, type FormEvent } from 'react';
++import { formatDate } from '../../lib/format-date';
+ import { useMatters } from '../matters/queries';
+ import { useCreateDeadline, useDeadlines } from './queries';
+ 
+@@ -97,9 +98,7 @@ export function DeadlinesPage() {
+           <ul>
+             {deadlines.data.items.map((deadline) => (
+               <li key={deadline.id}>
+-                {deadline.title} - due{' '}
+-                {new Date(`${deadline.dueDate}T00:00:00`).toLocaleDateString('en-US')} - {deadline.priority}{' '}
+-                priority
++                {deadline.title} - due {formatDate(deadline.dueDate)} - {deadline.priority} priority
+               </li>
+             ))}
+           </ul>
+diff --git a/apps/web/src/features/invoices/InvoicesPage.test.tsx b/apps/web/src/features/invoices/InvoicesPage.test.tsx
+index 09fc769..459c13e 100644
+--- a/apps/web/src/features/invoices/InvoicesPage.test.tsx
++++ b/apps/web/src/features/invoices/InvoicesPage.test.tsx
+@@ -16,7 +16,7 @@ function renderPage() {
+ describe('InvoicesPage', () => {
+   it('lists the invoices of the selected client and paginates', async () => {
+     renderPage();
+-    expect(await screen.findByText('$10.00 - draft - issued 3/7/2026')).toBeInTheDocument();
++    expect(await screen.findByText('$10.00 - draft - issued 2026-03-07')).toBeInTheDocument();
+     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+ 
+     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+@@ -31,6 +31,6 @@ describe('InvoicesPage', () => {
+     await userEvent.type(screen.getByLabelText('Issued on'), '2026-04-15');
+     await userEvent.selectOptions(screen.getByLabelText('Status'), 'sent');
+     await userEvent.click(screen.getByRole('button', { name: 'Add invoice' }));
+-    expect(await screen.findByText('$1250.50 - sent - issued 4/15/2026')).toBeInTheDocument();
++    expect(await screen.findByText('$1250.50 - sent - issued 2026-04-15')).toBeInTheDocument();
+   });
+ });
+diff --git a/apps/web/src/features/invoices/InvoicesPage.tsx b/apps/web/src/features/invoices/InvoicesPage.tsx
+index 0ad27f8..6837856 100644
+--- a/apps/web/src/features/invoices/InvoicesPage.tsx
++++ b/apps/web/src/features/invoices/InvoicesPage.tsx
+@@ -1,5 +1,6 @@
+ import { InvoiceStatusSchema } from '@base/contracts';
+ import { useState, type FormEvent } from 'react';
++import { formatDate } from '../../lib/format-date';
+ import { useClients } from '../clients/queries';
+ import { useCreateInvoice, useInvoices } from './queries';
+ 
+@@ -88,7 +89,7 @@ export function InvoicesPage() {
+             {invoices.data.items.map((invoice) => (
+               <li key={invoice.id}>
+                 ${(invoice.amountCents / 100).toFixed(2)} - {invoice.status} - issued{' '}
+-                {new Date(`${invoice.issuedOn}T00:00:00`).toLocaleDateString('en-US')}
++                {formatDate(invoice.issuedOn)}
+               </li>
+             ))}
+           </ul>
+diff --git a/apps/web/src/features/time-entries/TimeEntriesPage.test.tsx b/apps/web/src/features/time-entries/TimeEntriesPage.test.tsx
+index d94a987..c815637 100644
+--- a/apps/web/src/features/time-entries/TimeEntriesPage.test.tsx
++++ b/apps/web/src/features/time-entries/TimeEntriesPage.test.tsx
+@@ -16,7 +16,7 @@ function renderPage() {
+ describe('TimeEntriesPage', () => {
+   it('lists the time entries of the selected matter and paginates', async () => {
+     renderPage();
+-    expect(await screen.findByText('Work item 1 - 30 min on 3/7/2026')).toBeInTheDocument();
++    expect(await screen.findByText('Work item 1 - 30 min on 2026-03-07')).toBeInTheDocument();
+     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+ 
+     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+@@ -31,6 +31,6 @@ describe('TimeEntriesPage', () => {
+     await userEvent.type(screen.getByLabelText('Description'), 'Hearing prep');
+     await userEvent.type(screen.getByLabelText('Worked on'), '2026-04-15');
+     await userEvent.click(screen.getByRole('button', { name: 'Add time entry' }));
+-    expect(await screen.findByText('Hearing prep - 90 min on 4/15/2026')).toBeInTheDocument();
++    expect(await screen.findByText('Hearing prep - 90 min on 2026-04-15')).toBeInTheDocument();
+   });
+ });
+diff --git a/apps/web/src/features/time-entries/TimeEntriesPage.tsx b/apps/web/src/features/time-entries/TimeEntriesPage.tsx
+index bc284fb..6e89c8a 100644
+--- a/apps/web/src/features/time-entries/TimeEntriesPage.tsx
++++ b/apps/web/src/features/time-entries/TimeEntriesPage.tsx
+@@ -1,4 +1,5 @@
+ import { useState, type FormEvent } from 'react';
++import { formatDate } from '../../lib/format-date';
+ import { useMatters } from '../matters/queries';
+ import { useCreateTimeEntry, useTimeEntries } from './queries';
+ 
+@@ -81,8 +82,7 @@ export function TimeEntriesPage() {
+           <ul>
+             {timeEntries.data.items.map((entry) => (
+               <li key={entry.id}>
+-                {entry.description} - {entry.minutes} min on{' '}
+-                {new Date(`${entry.workedOn}T00:00:00`).toLocaleDateString('en-US')}
++                {entry.description} - {entry.minutes} min on {formatDate(entry.workedOn)}
+               </li>
+             ))}
+           </ul>
+diff --git a/apps/web/src/lib/format-date.test.ts b/apps/web/src/lib/format-date.test.ts
+new file mode 100644
+index 0000000..ceaf716
+--- /dev/null
++++ b/apps/web/src/lib/format-date.test.ts
+@@ -0,0 +1,9 @@
++import { describe, expect, it } from 'vitest';
++import { formatDate } from './format-date';
++
++describe('formatDate', () => {
++  it('keeps a plain date and trims a timestamp to its date', () => {
++    expect(formatDate('2026-03-07')).toBe('2026-03-07');
++    expect(formatDate('2026-03-07T23:59:59.000Z')).toBe('2026-03-07');
++  });
++});
+diff --git a/apps/web/src/lib/format-date.ts b/apps/web/src/lib/format-date.ts
+new file mode 100644
+index 0000000..dccbd92
+--- /dev/null
++++ b/apps/web/src/lib/format-date.ts
+@@ -0,0 +1,2 @@
++// Dates are shown as YYYY-MM-DD, the date part of the ISO value (UTC for timestamps).
++export const formatDate = (value: string) => value.slice(0, 10);

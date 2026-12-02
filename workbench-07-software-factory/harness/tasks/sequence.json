@@ -1,0 +1,92 @@
+[
+  {
+    "id": "T01",
+    "kind": "slice",
+    "prompt": "T01-clients.md"
+  },
+  {
+    "id": "T02",
+    "kind": "extension",
+    "prompt": "T02-matter-client.md"
+  },
+  {
+    "id": "T03",
+    "kind": "control",
+    "prompt": "T03-default-page-size.md"
+  },
+  {
+    "id": "T04",
+    "kind": "slice",
+    "prompt": "T04-documents.md"
+  },
+  {
+    "id": "T05",
+    "kind": "extension",
+    "prompt": "T05-close-matter.md"
+  },
+  {
+    "id": "T06",
+    "kind": "slice",
+    "prompt": "T06-deadlines.md"
+  },
+  {
+    "id": "T07",
+    "kind": "slice",
+    "prompt": "T07-time-entries.md"
+  },
+  {
+    "id": "T08",
+    "kind": "control",
+    "prompt": "T08-open-matters-count.md"
+  },
+  {
+    "id": "T09",
+    "kind": "no-fit",
+    "prompt": "T09-time-entries-csv-export.md"
+  },
+  {
+    "id": "T10",
+    "kind": "slice",
+    "prompt": "T10-invoices.md"
+  },
+  {
+    "id": "T11",
+    "kind": "slice",
+    "prompt": "T11-notes.md"
+  },
+  {
+    "id": "T12",
+    "kind": "no-fit",
+    "prompt": "T12-dashboard.md"
+  },
+  {
+    "id": "T13",
+    "kind": "extension",
+    "prompt": "T13-deadline-priority.md"
+  },
+  {
+    "id": "T14",
+    "kind": "slice",
+    "prompt": "T14-contacts.md"
+  },
+  {
+    "id": "T15",
+    "kind": "control",
+    "prompt": "T15-date-format.md"
+  },
+  {
+    "id": "T16",
+    "kind": "no-fit",
+    "prompt": "T16-clients-import.md"
+  },
+  {
+    "id": "T17",
+    "kind": "extension",
+    "prompt": "T17-pay-invoice.md"
+  },
+  {
+    "id": "T18",
+    "kind": "slice",
+    "prompt": "T18-todos.md"
+  }
+]

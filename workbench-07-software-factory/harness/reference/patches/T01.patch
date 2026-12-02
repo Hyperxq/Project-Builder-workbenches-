@@ -1,0 +1,745 @@
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+index 8233c7c..78333cc 100644
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -1,5 +1,6 @@
+ import express from 'express';
+ import { errorMiddleware } from './http/errors';
++import { clientsRouter } from './modules/clients/clients.routes';
+ import { mattersRouter } from './modules/matters/matters.routes';
+ 
+ export function buildApp() {
+@@ -9,6 +10,7 @@ export function buildApp() {
+     res.json({ ok: true });
+   });
+   app.use('/api/matters', mattersRouter);
++  app.use('/api/clients', clientsRouter);
+   app.use(errorMiddleware);
+   return app;
+ }
+diff --git a/apps/api/src/db/migrations/20260102000001_create_clients.ts b/apps/api/src/db/migrations/20260102000001_create_clients.ts
+new file mode 100644
+index 0000000..c8f50ae
+--- /dev/null
++++ b/apps/api/src/db/migrations/20260102000001_create_clients.ts
+@@ -0,0 +1,19 @@
++import type { Knex } from 'knex';
++
++export async function up(db: Knex) {
++  await db.schema.createTable('clients', (t) => {
++    t.uuid('id').primary().defaultTo(db.raw('gen_random_uuid()'));
++    t.uuid('tenant_id').notNullable().references('tenants.id');
++    t.text('name').notNullable();
++    t.text('email').notNullable();
++    t.text('phone').nullable();
++    t.timestamp('created_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
++    t.timestamp('updated_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
++    t.timestamp('deleted_at', { useTz: true }).nullable();
++    t.index(['tenant_id', 'created_at']);
++  });
++}
++
++export async function down(db: Knex) {
++  await db.schema.dropTable('clients');
++}
+diff --git a/apps/api/src/modules/clients/clients.repository.test.ts b/apps/api/src/modules/clients/clients.repository.test.ts
+new file mode 100644
+index 0000000..9801b10
+--- /dev/null
++++ b/apps/api/src/modules/clients/clients.repository.test.ts
+@@ -0,0 +1,58 @@
++import { randomUUID } from 'node:crypto';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { db } from '../../db/knex';
++import { createTenant, resetDb } from '../../test/helpers';
++import * as repository from './clients.repository';
++
++const page = { page: 1, pageSize: 10, offset: 0 };
++const input = { name: 'Initech', email: 'legal@initech.test' };
++
++describe('clients repository', () => {
++  let tenantId: string;
++  let otherTenantId: string;
++
++  beforeEach(async () => {
++    await resetDb();
++    tenantId = await createTenant('A');
++    otherTenantId = await createTenant('B');
++  });
++
++  it('inserts and finds a client inside its tenant, phone defaulting to null', async () => {
++    const client = await repository.insert(db, tenantId, input);
++    expect(client.phone).toBeNull();
++    expect(await repository.findById(db, tenantId, client.id)).toEqual(client);
++  });
++
++  it('never returns another tenant clients', async () => {
++    const client = await repository.insert(db, otherTenantId, input);
++    expect(await repository.findById(db, tenantId, client.id)).toBeUndefined();
++    expect(await repository.list(db, tenantId, page)).toEqual({ items: [], total: 0 });
++  });
++
++  it('paginates and counts the full set', async () => {
++    for (let i = 0; i < 3; i++) await repository.insert(db, tenantId, { ...input, name: `C${i}` });
++    const result = await repository.list(db, tenantId, { page: 2, pageSize: 2, offset: 2 });
++    expect(result.items).toHaveLength(1);
++    expect(result.total).toBe(3);
++  });
++
++  it('updates fields and clears the phone', async () => {
++    const client = await repository.insert(db, tenantId, { ...input, phone: '555-0100' });
++    const updated = await repository.update(db, tenantId, client.id, { name: 'Initrode', phone: null });
++    expect(updated).toMatchObject({ name: 'Initrode', phone: null, email: input.email });
++  });
++
++  it('soft deletes: the row stays but disappears from reads', async () => {
++    const client = await repository.insert(db, tenantId, input);
++    expect(await repository.softDelete(db, tenantId, client.id)).toBe(true);
++    expect(await repository.findById(db, tenantId, client.id)).toBeUndefined();
++    expect((await db('clients').where({ id: client.id }).first()).deleted_at).not.toBeNull();
++  });
++
++  it('does not update or delete across tenants', async () => {
++    const client = await repository.insert(db, otherTenantId, input);
++    expect(await repository.update(db, tenantId, client.id, { name: 'Z' })).toBeUndefined();
++    expect(await repository.softDelete(db, tenantId, client.id)).toBe(false);
++    expect(await repository.softDelete(db, tenantId, randomUUID())).toBe(false);
++  });
++});
+diff --git a/apps/api/src/modules/clients/clients.repository.ts b/apps/api/src/modules/clients/clients.repository.ts
+new file mode 100644
+index 0000000..c883db2
+--- /dev/null
++++ b/apps/api/src/modules/clients/clients.repository.ts
+@@ -0,0 +1,84 @@
++import type { Client } from '@base/contracts';
++import { scoped, type Executor } from '../../db/tenant-scope';
++import type { PageParams } from '../../http/pagination';
++
++const TABLE = 'clients';
++
++type ClientRow = {
++  id: string;
++  name: string;
++  email: string;
++  phone: string | null;
++  created_at: Date;
++  updated_at: Date;
++};
++
++const toClient = (row: ClientRow): Client => ({
++  id: row.id,
++  name: row.name,
++  email: row.email,
++  phone: row.phone,
++  createdAt: row.created_at.toISOString(),
++  updatedAt: row.updated_at.toISOString(),
++});
++
++export async function list(db: Executor, tenantId: string, page: PageParams) {
++  const counted = (await scoped(db, TABLE, tenantId).count({ count: '*' })) as unknown as {
++    count: string;
++  }[];
++  const count = counted[0]?.count ?? '0';
++  const rows = (await scoped(db, TABLE, tenantId)
++    .orderBy([
++      { column: 'created_at', order: 'desc' },
++      { column: 'id', order: 'asc' },
++    ])
++    .limit(page.pageSize)
++    .offset(page.offset)) as ClientRow[];
++  return { items: rows.map(toClient), total: Number(count) };
++}
++
++export async function findById(db: Executor, tenantId: string, id: string) {
++  const row = (await scoped(db, TABLE, tenantId).where('id', id).first()) as ClientRow | undefined;
++  return row ? toClient(row) : undefined;
++}
++
++export async function insert(
++  db: Executor,
++  tenantId: string,
++  input: { name: string; email: string; phone?: string | null },
++) {
++  const [row] = (await db(TABLE)
++    .insert({
++      tenant_id: tenantId,
++      name: input.name,
++      email: input.email,
++      phone: input.phone ?? null,
++    })
++    .returning('*')) as ClientRow[];
++  return toClient(row!);
++}
++
++export async function update(
++  db: Executor,
++  tenantId: string,
++  id: string,
++  patch: { name?: string; email?: string; phone?: string | null },
++) {
++  const [row] = (await scoped(db, TABLE, tenantId)
++    .where('id', id)
++    .update({
++      ...(patch.name !== undefined && { name: patch.name }),
++      ...(patch.email !== undefined && { email: patch.email }),
++      ...(patch.phone !== undefined && { phone: patch.phone }),
++      updated_at: db.fn.now(),
++    })
++    .returning('*')) as ClientRow[];
++  return row ? toClient(row) : undefined;
++}
++
++export async function softDelete(db: Executor, tenantId: string, id: string) {
++  const affected = await scoped(db, TABLE, tenantId)
++    .where('id', id)
++    .update({ deleted_at: db.fn.now(), updated_at: db.fn.now() });
++  return affected > 0;
++}
+diff --git a/apps/api/src/modules/clients/clients.routes.test.ts b/apps/api/src/modules/clients/clients.routes.test.ts
+new file mode 100644
+index 0000000..17123c2
+--- /dev/null
++++ b/apps/api/src/modules/clients/clients.routes.test.ts
+@@ -0,0 +1,75 @@
++import { randomUUID } from 'node:crypto';
++import request from 'supertest';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { buildApp } from '../../app';
++import { db } from '../../db/knex';
++import { authHeaders, createMember, createTenant, resetDb } from '../../test/helpers';
++
++const app = buildApp();
++const body = { name: 'Initech', email: 'legal@initech.test', phone: '555-0100' };
++
++describe('clients routes', () => {
++  let tenantId: string;
++  let admin: Record<string, string>;
++  let viewer: Record<string, string>;
++
++  beforeEach(async () => {
++    await resetDb();
++    tenantId = await createTenant();
++    admin = authHeaders(await createMember(tenantId, 'admin'), tenantId);
++    viewer = authHeaders(await createMember(tenantId, 'viewer'), tenantId);
++  });
++
++  it('answers 401 without credentials', async () => {
++    const res = await request(app).get('/api/clients');
++    expect(res.status).toBe(401);
++    expect(res.body.error.code).toBe('unauthenticated');
++  });
++
++  it('answers 403 when the user has no membership in the tenant', async () => {
++    const stranger = authHeaders(randomUUID(), tenantId);
++    expect((await request(app).get('/api/clients').set(stranger)).status).toBe(403);
++  });
++
++  it('lets a viewer read but not create', async () => {
++    expect((await request(app).get('/api/clients').set(viewer)).status).toBe(200);
++    expect((await request(app).post('/api/clients').set(viewer).send(body)).status).toBe(403);
++  });
++
++  it('creates, reads, updates and deletes a client', async () => {
++    const created = await request(app).post('/api/clients').set(admin).send(body);
++    expect(created.status).toBe(201);
++    expect(created.body).toMatchObject(body);
++    const id = created.body.id;
++
++    expect((await request(app).get(`/api/clients/${id}`).set(admin)).body.name).toBe('Initech');
++    const patched = await request(app).patch(`/api/clients/${id}`).set(admin).send({ phone: null });
++    expect(patched.body.phone).toBeNull();
++    expect((await request(app).delete(`/api/clients/${id}`).set(admin)).status).toBe(204);
++    expect((await request(app).get(`/api/clients/${id}`).set(admin)).status).toBe(404);
++    expect(await db('audit_log').count({ count: '*' }).first()).toMatchObject({ count: '3' });
++  });
++
++  it('paginates lists', async () => {
++    for (const name of ['A', 'B', 'C']) {
++      await request(app).post('/api/clients').set(admin).send({ ...body, name });
++    }
++    const res = await request(app).get('/api/clients?page=2&pageSize=2').set(admin);
++    expect(res.body).toMatchObject({ page: 2, pageSize: 2, total: 3 });
++    expect(res.body.items).toHaveLength(1);
++  });
++
++  it('rejects invalid input with the error envelope', async () => {
++    const res = await request(app).post('/api/clients').set(admin).send({ name: 'X', email: 'nope' });
++    expect(res.status).toBe(400);
++    expect(res.body.error.code).toBe('validation_error');
++  });
++
++  it('hides clients of other tenants', async () => {
++    const otherTenant = await createTenant();
++    const other = authHeaders(await createMember(otherTenant, 'admin'), otherTenant);
++    const created = await request(app).post('/api/clients').set(other).send(body);
++    expect((await request(app).get(`/api/clients/${created.body.id}`).set(admin)).status).toBe(404);
++    expect((await request(app).get('/api/clients').set(admin)).body.total).toBe(0);
++  });
++});
+diff --git a/apps/api/src/modules/clients/clients.routes.ts b/apps/api/src/modules/clients/clients.routes.ts
+new file mode 100644
+index 0000000..070f237
+--- /dev/null
++++ b/apps/api/src/modules/clients/clients.routes.ts
+@@ -0,0 +1,32 @@
++import { ClientIdParam, ClientListQuery, CreateClientInput, UpdateClientInput } from '@base/contracts';
++import { Router } from 'express';
++import { requireAccess } from '../../auth/require-access';
++import { requireAuth } from '../../auth/require-auth';
++import * as service from './clients.service';
++
++export const clientsRouter = Router();
++
++const actor = (req: Express.Request) => ({ tenantId: req.tenantId!, actorId: req.user!.id });
++
++clientsRouter.get('/', requireAuth, requireAccess('clients:read'), async (req, res) => {
++  res.json(await service.listClients(req.tenantId!, ClientListQuery.parse(req.query)));
++});
++
++clientsRouter.get('/:id', requireAuth, requireAccess('clients:read'), async (req, res) => {
++  res.json(await service.getClient(req.tenantId!, ClientIdParam.parse(req.params).id));
++});
++
++clientsRouter.post('/', requireAuth, requireAccess('clients:create'), async (req, res) => {
++  const input = CreateClientInput.parse(req.body);
++  res.status(201).json(await service.createClient(actor(req), input));
++});
++
++clientsRouter.patch('/:id', requireAuth, requireAccess('clients:update'), async (req, res) => {
++  const input = UpdateClientInput.parse(req.body);
++  res.json(await service.updateClient(actor(req), ClientIdParam.parse(req.params).id, input));
++});
++
++clientsRouter.delete('/:id', requireAuth, requireAccess('clients:delete'), async (req, res) => {
++  await service.deleteClient(actor(req), ClientIdParam.parse(req.params).id);
++  res.status(204).end();
++});
+diff --git a/apps/api/src/modules/clients/clients.service.test.ts b/apps/api/src/modules/clients/clients.service.test.ts
+new file mode 100644
+index 0000000..b08cd26
+--- /dev/null
++++ b/apps/api/src/modules/clients/clients.service.test.ts
+@@ -0,0 +1,58 @@
++import { randomUUID } from 'node:crypto';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { db } from '../../db/knex';
++import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as service from './clients.service';
++
++const input = { name: 'Initech', email: 'legal@initech.test' };
++
++describe('clients service', () => {
++  let actor: { tenantId: string; actorId: string };
++
++  beforeEach(async () => {
++    await resetDb();
++    const tenantId = await createTenant();
++    actor = { tenantId, actorId: await createMember(tenantId) };
++  });
++
++  it('creates a client and one audit row', async () => {
++    const client = await service.createClient(actor, input);
++    const audit = await db('audit_log').where({ entity_id: client.id });
++    expect(audit).toHaveLength(1);
++    expect(audit[0]).toMatchObject({ action: 'create', entity: 'client', actor_id: actor.actorId });
++  });
++
++  it('updates a client and audits it', async () => {
++    const client = await service.createClient(actor, input);
++    const updated = await service.updateClient(actor, client.id, { phone: '555-0100' });
++    expect(updated.phone).toBe('555-0100');
++    expect(await db('audit_log').where({ action: 'update', entity_id: client.id })).toHaveLength(1);
++  });
++
++  it('deletes softly and audits it', async () => {
++    const client = await service.createClient(actor, input);
++    await service.deleteClient(actor, client.id);
++    await expect(service.getClient(actor.tenantId, client.id)).rejects.toMatchObject({ status: 404 });
++    expect(await db('clients').where({ id: client.id }).whereNotNull('deleted_at')).toHaveLength(1);
++    expect(await db('audit_log').where({ action: 'delete', entity_id: client.id })).toHaveLength(1);
++  });
++
++  it('rolls back everything when the audit write fails', async () => {
++    await expect(service.createClient({ ...actor, actorId: randomUUID() }, input)).rejects.toThrow();
++    expect(await db('clients')).toHaveLength(0);
++  });
++
++  it('lists a page with totals', async () => {
++    await service.createClient(actor, input);
++    await service.createClient(actor, input);
++    const result = await service.listClients(actor.tenantId, { page: 1, pageSize: 1 });
++    expect(result).toMatchObject({ page: 1, pageSize: 1, total: 2 });
++    expect(result.items).toHaveLength(1);
++  });
++
++  it('reports not found for unknown ids', async () => {
++    await expect(service.updateClient(actor, randomUUID(), { name: 'Z' })).rejects.toMatchObject({
++      status: 404,
++    });
++  });
++});
+diff --git a/apps/api/src/modules/clients/clients.service.ts b/apps/api/src/modules/clients/clients.service.ts
+new file mode 100644
+index 0000000..7a56b71
+--- /dev/null
++++ b/apps/api/src/modules/clients/clients.service.ts
+@@ -0,0 +1,47 @@
++import type { ClientListQuery, CreateClientInput, UpdateClientInput } from '@base/contracts';
++import { recordAudit } from '../../audit/audit-log';
++import { db } from '../../db/knex';
++import { notFound } from '../../http/errors';
++import { parsePagination, toPage } from '../../http/pagination';
++import { logger } from '../../logging/logger';
++import * as repository from './clients.repository';
++
++export type Actor = { tenantId: string; actorId: string };
++
++export async function listClients(tenantId: string, query: ClientListQuery) {
++  const page = parsePagination(query);
++  const { items, total } = await repository.list(db, tenantId, page);
++  return toPage(items, total, page);
++}
++
++export async function getClient(tenantId: string, id: string) {
++  const client = await repository.findById(db, tenantId, id);
++  if (!client) throw notFound('Client');
++  return client;
++}
++
++export function createClient(actor: Actor, input: CreateClientInput) {
++  return db.transaction(async (trx) => {
++    const client = await repository.insert(trx, actor.tenantId, input);
++    await recordAudit(trx, { ...actor, action: 'create', entity: 'client', entityId: client.id });
++    logger.info('client_created', { clientId: client.id });
++    return client;
++  });
++}
++
++export function updateClient(actor: Actor, id: string, input: UpdateClientInput) {
++  return db.transaction(async (trx) => {
++    const client = await repository.update(trx, actor.tenantId, id, input);
++    if (!client) throw notFound('Client');
++    await recordAudit(trx, { ...actor, action: 'update', entity: 'client', entityId: id });
++    return client;
++  });
++}
++
++export function deleteClient(actor: Actor, id: string) {
++  return db.transaction(async (trx) => {
++    const deleted = await repository.softDelete(trx, actor.tenantId, id);
++    if (!deleted) throw notFound('Client');
++    await recordAudit(trx, { ...actor, action: 'delete', entity: 'client', entityId: id });
++  });
++}
+diff --git a/apps/api/src/test/helpers.ts b/apps/api/src/test/helpers.ts
+index 0fe7290..3745b37 100644
+--- a/apps/api/src/test/helpers.ts
++++ b/apps/api/src/test/helpers.ts
+@@ -4,7 +4,7 @@ import { db } from '../db/knex';
+ export type Role = 'admin' | 'member' | 'viewer';
+ 
+ export async function resetDb() {
+-  await db.raw('TRUNCATE audit_log, matters, memberships, users, tenants RESTART IDENTITY CASCADE');
++  await db.raw('TRUNCATE audit_log, clients, matters, memberships, users, tenants RESTART IDENTITY CASCADE');
+ }
+ 
+ export async function createTenant(name = 'Tenant') {
+diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
+index b8811f0..03269b9 100644
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -1,8 +1,10 @@
+ import { useState, type ReactNode } from 'react';
++import { ClientsPage } from './features/clients/ClientsPage';
+ import { MattersPage } from './features/matters/MattersPage';
+ 
+ const FEATURES: { id: string; label: string; page: ReactNode }[] = [
+   { id: 'matters', label: 'Matters', page: <MattersPage /> },
++  { id: 'clients', label: 'Clients', page: <ClientsPage /> },
+ ];
+ 
+ export function App() {
+diff --git a/apps/web/src/features/clients/ClientsPage.test.tsx b/apps/web/src/features/clients/ClientsPage.test.tsx
+new file mode 100644
+index 0000000..f480737
+--- /dev/null
++++ b/apps/web/src/features/clients/ClientsPage.test.tsx
+@@ -0,0 +1,35 @@
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import { render, screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { describe, expect, it } from 'vitest';
++import { ClientsPage } from './ClientsPage';
++
++function renderPage() {
++  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  render(
++    <QueryClientProvider client={client}>
++      <ClientsPage />
++    </QueryClientProvider>,
++  );
++}
++
++describe('ClientsPage', () => {
++  it('lists clients and paginates', async () => {
++    renderPage();
++    expect(await screen.findByText(/Client 1 \(/)).toBeInTheDocument();
++    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
++
++    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
++    expect(await screen.findByText(/Client 11 \(/)).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
++  });
++
++  it('creates a client and shows it in the list', async () => {
++    renderPage();
++    await screen.findByText(/Client 1 \(/);
++    await userEvent.type(screen.getByLabelText('Name'), 'Hooli');
++    await userEvent.type(screen.getByLabelText('Email'), 'legal@hooli.test');
++    await userEvent.click(screen.getByRole('button', { name: 'Create client' }));
++    expect(await screen.findByText('Hooli (legal@hooli.test)')).toBeInTheDocument();
++  });
++});
+diff --git a/apps/web/src/features/clients/ClientsPage.tsx b/apps/web/src/features/clients/ClientsPage.tsx
+new file mode 100644
+index 0000000..47592de
+--- /dev/null
++++ b/apps/web/src/features/clients/ClientsPage.tsx
+@@ -0,0 +1,72 @@
++import { useState, type FormEvent } from 'react';
++import { useClients, useCreateClient } from './queries';
++
++export function ClientsPage() {
++  const [page, setPage] = useState(1);
++  const [name, setName] = useState('');
++  const [email, setEmail] = useState('');
++  const [phone, setPhone] = useState('');
++  const clients = useClients(page);
++  const createClient = useCreateClient();
++
++  const submit = (event: FormEvent) => {
++    event.preventDefault();
++    createClient.mutate(
++      { name, email, phone: phone.trim() === '' ? undefined : phone },
++      {
++        onSuccess: () => {
++          setName('');
++          setEmail('');
++          setPhone('');
++        },
++      },
++    );
++  };
++
++  const totalPages = clients.data ? Math.max(1, Math.ceil(clients.data.total / clients.data.pageSize)) : 1;
++
++  return (
++    <section>
++      <h1>Clients</h1>
++      <form onSubmit={submit}>
++        <label>
++          Name
++          <input value={name} onChange={(e) => setName(e.target.value)} required />
++        </label>
++        <label>
++          Email
++          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
++        </label>
++        <label>
++          Phone
++          <input value={phone} onChange={(e) => setPhone(e.target.value)} />
++        </label>
++        <button type="submit" disabled={createClient.isPending}>
++          Create client
++        </button>
++      </form>
++      {clients.isPending && <p>Loading clients...</p>}
++      {clients.isError && <p role="alert">Could not load clients.</p>}
++      {clients.data && (
++        <>
++          <ul>
++            {clients.data.items.map((client) => (
++              <li key={client.id}>
++                {client.name} ({client.email})
++              </li>
++            ))}
++          </ul>
++          <button onClick={() => setPage(page - 1)} disabled={page <= 1}>
++            Previous
++          </button>
++          <span>
++            Page {page} of {totalPages}
++          </span>
++          <button onClick={() => setPage(page + 1)} disabled={page >= totalPages}>
++            Next
++          </button>
++        </>
++      )}
++    </section>
++  );
++}
+diff --git a/apps/web/src/features/clients/api.ts b/apps/web/src/features/clients/api.ts
+new file mode 100644
+index 0000000..70869e3
+--- /dev/null
++++ b/apps/web/src/features/clients/api.ts
+@@ -0,0 +1,27 @@
++import {
++  ClientPageSchema,
++  ClientSchema,
++  type ClientListQuery,
++  type CreateClientInput,
++} from '@base/contracts';
++import { authHeaders } from '../../lib/session';
++
++async function request(path: string, init?: RequestInit) {
++  const res = await fetch(path, {
++    ...init,
++    headers: { 'Content-Type': 'application/json', ...authHeaders() },
++  });
++  if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
++  return res.json();
++}
++
++export async function fetchClients(query: Pick<ClientListQuery, 'page' | 'pageSize'>) {
++  const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) });
++  return ClientPageSchema.parse(await request(`/api/clients?${params}`));
++}
++
++export async function postClient(input: CreateClientInput) {
++  return ClientSchema.parse(
++    await request('/api/clients', { method: 'POST', body: JSON.stringify(input) }),
++  );
++}
+diff --git a/apps/web/src/features/clients/queries.ts b/apps/web/src/features/clients/queries.ts
+new file mode 100644
+index 0000000..eac89fe
+--- /dev/null
++++ b/apps/web/src/features/clients/queries.ts
+@@ -0,0 +1,22 @@
++import type { CreateClientInput } from '@base/contracts';
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { fetchClients, postClient } from './api';
++
++export const clientKeys = {
++  all: ['clients'] as const,
++  list: (page: number, pageSize: number) => [...clientKeys.all, 'list', page, pageSize] as const,
++};
++
++export const useClients = (page: number, pageSize = 10) =>
++  useQuery({
++    queryKey: clientKeys.list(page, pageSize),
++    queryFn: () => fetchClients({ page, pageSize }),
++  });
++
++export function useCreateClient() {
++  const queryClient = useQueryClient();
++  return useMutation({
++    mutationFn: (input: CreateClientInput) => postClient(input),
++    onSuccess: () => queryClient.invalidateQueries({ queryKey: clientKeys.all }),
++  });
++}
+diff --git a/apps/web/src/mocks/handlers.ts b/apps/web/src/mocks/handlers.ts
+index 59f9372..72c0739 100644
+--- a/apps/web/src/mocks/handlers.ts
++++ b/apps/web/src/mocks/handlers.ts
+@@ -1,5 +1,5 @@
+ import { http, HttpResponse } from 'msw';
+-import type { Matter } from '@base/contracts';
++import type { Client, Matter } from '@base/contracts';
+ 
+ const matters: Matter[] = Array.from({ length: 12 }, (_, i) => ({
+   id: `00000000-0000-4000-8000-0000000000${String(i + 10)}`,
+@@ -36,4 +36,40 @@ export const mattersHandlers = [
+   }),
+ ];
+ 
+-export const handlers = [...mattersHandlers];
++const clients: Client[] = Array.from({ length: 12 }, (_, i) => ({
++  id: `00000000-0000-4000-8000-0000000001${String(i + 10)}`,
++  name: `Client ${i + 1}`,
++  email: `client${i + 1}@example.test`,
++  phone: null,
++  createdAt: '2026-01-01T00:00:00.000Z',
++  updatedAt: '2026-01-01T00:00:00.000Z',
++}));
++
++export const clientsHandlers = [
++  http.get('/api/clients', ({ request }) => {
++    const url = new URL(request.url);
++    const page = Number(url.searchParams.get('page') ?? 1);
++    const pageSize = Number(url.searchParams.get('pageSize') ?? 10);
++    return HttpResponse.json({
++      items: clients.slice((page - 1) * pageSize, page * pageSize),
++      page,
++      pageSize,
++      total: clients.length,
++    });
++  }),
++  http.post('/api/clients', async ({ request }) => {
++    const input = (await request.json()) as { name: string; email: string; phone?: string };
++    const client: Client = {
++      id: crypto.randomUUID(),
++      name: input.name,
++      email: input.email,
++      phone: input.phone ?? null,
++      createdAt: new Date().toISOString(),
++      updatedAt: new Date().toISOString(),
++    };
++    clients.unshift(client);
++    return HttpResponse.json(client, { status: 201 });
++  }),
++];
++
++export const handlers = [...mattersHandlers, ...clientsHandlers];
+diff --git a/packages/contracts/src/clients.ts b/packages/contracts/src/clients.ts
+new file mode 100644
+index 0000000..adee3a9
+--- /dev/null
++++ b/packages/contracts/src/clients.ts
+@@ -0,0 +1,36 @@
++import { z } from 'zod';
++import { PaginationQuerySchema, paginated } from './common';
++
++export const ClientSchema = z.object({
++  id: z.uuid(),
++  name: z.string(),
++  email: z.string(),
++  phone: z.string().nullable(),
++  createdAt: z.string(),
++  updatedAt: z.string(),
++});
++export type Client = z.infer<typeof ClientSchema>;
++
++export const CreateClientInput = z.object({
++  name: z.string().trim().min(1).max(200),
++  email: z.email().max(200),
++  phone: z.string().trim().min(1).max(50).nullish(),
++});
++export type CreateClientInput = z.infer<typeof CreateClientInput>;
++
++export const UpdateClientInput = z
++  .object({
++    name: z.string().trim().min(1).max(200),
++    email: z.email().max(200),
++    phone: z.string().trim().min(1).max(50).nullable(),
++  })
++  .partial()
++  .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
++export type UpdateClientInput = z.infer<typeof UpdateClientInput>;
++
++export const ClientListQuery = PaginationQuerySchema;
++export type ClientListQuery = z.infer<typeof ClientListQuery>;
++
++export const ClientPageSchema = paginated(ClientSchema);
++
++export const ClientIdParam = z.object({ id: z.uuid() });
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 5899eea..4363bf2 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -1,2 +1,3 @@
+ export * from './common';
+ export * from './matters';
++export * from './clients';

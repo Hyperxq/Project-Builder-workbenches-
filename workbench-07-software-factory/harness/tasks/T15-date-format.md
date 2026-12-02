@@ -1,0 +1,3 @@
+Our users work with several countries, and `3/7/2026` is read as March 7th or July 3rd depending on who looks at it. In the web app, show every date as `YYYY-MM-DD` everywhere, for example `2026-03-07`: the due dates of deadlines, the worked-on days of time entries, the issued dates of invoices and any other date the app displays. For example a deadline line reads `File reply - due 2026-03-07 - normal priority`. Dates typed into the forms keep working as they do. The API does not change.
+
+Update the tests that expect the old format. When you are done, `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.

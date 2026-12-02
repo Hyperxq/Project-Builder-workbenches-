@@ -1,0 +1,300 @@
+diff --git a/apps/api/src/db/migrations/20260103000001_add_client_id_to_matters.ts b/apps/api/src/db/migrations/20260103000001_add_client_id_to_matters.ts
+new file mode 100644
+index 0000000..602b11d
+--- /dev/null
++++ b/apps/api/src/db/migrations/20260103000001_add_client_id_to_matters.ts
+@@ -0,0 +1,15 @@
++import type { Knex } from 'knex';
++
++export async function up(db: Knex) {
++  await db.schema.alterTable('matters', (t) => {
++    t.uuid('client_id').nullable().references('clients.id');
++    t.index(['tenant_id', 'client_id']);
++  });
++}
++
++export async function down(db: Knex) {
++  await db.schema.alterTable('matters', (t) => {
++    t.dropIndex(['tenant_id', 'client_id']);
++    t.dropColumn('client_id');
++  });
++}
+diff --git a/apps/api/src/modules/matters/matters.repository.test.ts b/apps/api/src/modules/matters/matters.repository.test.ts
+index d118011..96df334 100644
+--- a/apps/api/src/modules/matters/matters.repository.test.ts
++++ b/apps/api/src/modules/matters/matters.repository.test.ts
+@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createTenant, resetDb } from '../../test/helpers';
++import * as clientsRepository from '../clients/clients.repository';
+ import * as repository from './matters.repository';
+ 
+ const page = { page: 1, pageSize: 10, offset: 0 };
+@@ -45,6 +46,17 @@ describe('matters repository', () => {
+     expect(result.items.map((m) => m.id)).toEqual([matter.id]);
+   });
+ 
++  it('stores the client and filters by it', async () => {
++    const client = await clientsRepository.insert(db, tenantId, { name: 'Initech', email: 'a@b.test' });
++    const matter = await repository.insert(db, tenantId, { title: 'A', clientName: 'C', clientId: client.id });
++    await repository.insert(db, tenantId, { title: 'B', clientName: 'C' });
++    expect(matter.clientId).toBe(client.id);
++    const result = await repository.list(db, tenantId, { clientId: client.id }, page);
++    expect(result.items.map((m) => m.id)).toEqual([matter.id]);
++    const cleared = await repository.update(db, tenantId, matter.id, { clientId: null });
++    expect(cleared?.clientId).toBeNull();
++  });
++
+   it('soft deletes: the row stays but disappears from reads', async () => {
+     const matter = await repository.insert(db, tenantId, { title: 'A', clientName: 'C' });
+     expect(await repository.softDelete(db, tenantId, matter.id)).toBe(true);
+diff --git a/apps/api/src/modules/matters/matters.repository.ts b/apps/api/src/modules/matters/matters.repository.ts
+index 6f7f66a..ff00351 100644
+--- a/apps/api/src/modules/matters/matters.repository.ts
++++ b/apps/api/src/modules/matters/matters.repository.ts
+@@ -8,6 +8,7 @@ type MatterRow = {
+   id: string;
+   title: string;
+   client_name: string;
++  client_id: string | null;
+   status: Matter['status'];
+   created_at: Date;
+   updated_at: Date;
+@@ -17,6 +18,7 @@ const toMatter = (row: MatterRow): Matter => ({
+   id: row.id,
+   title: row.title,
+   clientName: row.client_name,
++  clientId: row.client_id,
+   status: row.status,
+   createdAt: row.created_at.toISOString(),
+   updatedAt: row.updated_at.toISOString(),
+@@ -25,12 +27,14 @@ const toMatter = (row: MatterRow): Matter => ({
+ export async function list(
+   db: Executor,
+   tenantId: string,
+-  filter: Pick<MatterListQuery, 'status'>,
++  filter: Pick<MatterListQuery, 'status' | 'clientId'>,
+   page: PageParams,
+ ) {
+   const base = () => {
+     const query = scoped(db, TABLE, tenantId);
+-    return filter.status ? query.where('status', filter.status) : query;
++    if (filter.status) query.where('status', filter.status);
++    if (filter.clientId) query.where('client_id', filter.clientId);
++    return query;
+   };
+   const counted = (await base().count({ count: '*' })) as unknown as { count: string }[];
+   const count = counted[0]?.count ?? '0';
+@@ -52,10 +56,15 @@ export async function findById(db: Executor, tenantId: string, id: string) {
+ export async function insert(
+   db: Executor,
+   tenantId: string,
+-  input: { title: string; clientName: string },
++  input: { title: string; clientName: string; clientId?: string | null },
+ ) {
+   const [row] = (await db(TABLE)
+-    .insert({ tenant_id: tenantId, title: input.title, client_name: input.clientName })
++    .insert({
++      tenant_id: tenantId,
++      title: input.title,
++      client_name: input.clientName,
++      client_id: input.clientId ?? null,
++    })
+     .returning('*')) as MatterRow[];
+   return toMatter(row!);
+ }
+@@ -64,13 +73,14 @@ export async function update(
+   db: Executor,
+   tenantId: string,
+   id: string,
+-  patch: { title?: string; clientName?: string; status?: Matter['status'] },
++  patch: { title?: string; clientName?: string; clientId?: string | null; status?: Matter['status'] },
+ ) {
+   const [row] = (await scoped(db, TABLE, tenantId)
+     .where('id', id)
+     .update({
+       ...(patch.title !== undefined && { title: patch.title }),
+       ...(patch.clientName !== undefined && { client_name: patch.clientName }),
++      ...(patch.clientId !== undefined && { client_id: patch.clientId }),
+       ...(patch.status !== undefined && { status: patch.status }),
+       updated_at: db.fn.now(),
+     })
+diff --git a/apps/api/src/modules/matters/matters.routes.test.ts b/apps/api/src/modules/matters/matters.routes.test.ts
+index 97de496..856fb4f 100644
+--- a/apps/api/src/modules/matters/matters.routes.test.ts
++++ b/apps/api/src/modules/matters/matters.routes.test.ts
+@@ -49,6 +49,32 @@ describe('matters routes', () => {
+     expect(await db('audit_log').count({ count: '*' }).first()).toMatchObject({ count: '3' });
+   });
+ 
++  it('links a matter to a client and filters the list by clientId', async () => {
++    const client = await request(app).post('/api/clients').set(admin).send({ name: 'I', email: 'a@b.test' });
++    const linked = await request(app)
++      .post('/api/matters')
++      .set(admin)
++      .send({ title: 'A', clientName: 'B', clientId: client.body.id });
++    expect(linked.status).toBe(201);
++    expect(linked.body.clientId).toBe(client.body.id);
++    await request(app).post('/api/matters').set(admin).send({ title: 'C', clientName: 'B' });
++    const res = await request(app).get(`/api/matters?clientId=${client.body.id}`).set(admin);
++    expect(res.body.total).toBe(1);
++    expect(res.body.items[0].id).toBe(linked.body.id);
++    const unlinked = await request(app).patch(`/api/matters/${linked.body.id}`).set(admin).send({ clientId: null });
++    expect(unlinked.body.clientId).toBeNull();
++  });
++
++  it('answers 404 for an unknown client and 400 for a malformed clientId', async () => {
++    const unknown = await request(app)
++      .post('/api/matters')
++      .set(admin)
++      .send({ title: 'A', clientName: 'B', clientId: randomUUID() });
++    expect(unknown.status).toBe(404);
++    const malformed = await request(app).get('/api/matters?clientId=nope').set(admin);
++    expect(malformed.status).toBe(400);
++  });
++
+   it('paginates lists', async () => {
+     for (const title of ['A', 'B', 'C']) {
+       await request(app).post('/api/matters').set(admin).send({ title, clientName: 'X' });
+diff --git a/apps/api/src/modules/matters/matters.service.test.ts b/apps/api/src/modules/matters/matters.service.test.ts
+index 2d999a2..e20499b 100644
+--- a/apps/api/src/modules/matters/matters.service.test.ts
++++ b/apps/api/src/modules/matters/matters.service.test.ts
+@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as clientsService from '../clients/clients.service';
+ import * as service from './matters.service';
+ 
+ describe('matters service', () => {
+@@ -42,6 +43,25 @@ describe('matters service', () => {
+     expect(await db('matters')).toHaveLength(0);
+   });
+ 
++  it('links a matter to a client of the same tenant and filters by it', async () => {
++    const client = await clientsService.createClient(actor, { name: 'Initech', email: 'a@b.test' });
++    const matter = await service.createMatter(actor, { title: 'A', clientName: 'C', clientId: client.id });
++    await service.createMatter(actor, { title: 'B', clientName: 'C' });
++    const result = await service.listMatters(actor.tenantId, { page: 1, pageSize: 10, clientId: client.id });
++    expect(result.items.map((m) => m.id)).toEqual([matter.id]);
++  });
++
++  it('rejects an unknown client on create and update without writing', async () => {
++    await expect(
++      service.createMatter(actor, { title: 'A', clientName: 'C', clientId: randomUUID() }),
++    ).rejects.toMatchObject({ status: 404 });
++    expect(await db('matters')).toHaveLength(0);
++    const matter = await service.createMatter(actor, { title: 'A', clientName: 'C' });
++    await expect(service.updateMatter(actor, matter.id, { clientId: randomUUID() })).rejects.toMatchObject({
++      status: 404,
++    });
++  });
++
+   it('lists a page with totals', async () => {
+     await service.createMatter(actor, { title: 'A', clientName: 'C' });
+     await service.createMatter(actor, { title: 'B', clientName: 'C' });
+diff --git a/apps/api/src/modules/matters/matters.service.ts b/apps/api/src/modules/matters/matters.service.ts
+index dd7acb2..fc9498a 100644
+--- a/apps/api/src/modules/matters/matters.service.ts
++++ b/apps/api/src/modules/matters/matters.service.ts
+@@ -1,16 +1,25 @@
+ import type { CreateMatterInput, MatterListQuery, UpdateMatterInput } from '@base/contracts';
+ import { recordAudit } from '../../audit/audit-log';
+ import { db } from '../../db/knex';
++import type { Executor } from '../../db/tenant-scope';
+ import { notFound } from '../../http/errors';
+ import { parsePagination, toPage } from '../../http/pagination';
+ import { logger } from '../../logging/logger';
++import * as clientsRepository from '../clients/clients.repository';
+ import * as repository from './matters.repository';
+ 
+ export type Actor = { tenantId: string; actorId: string };
+ 
++async function assertClientExists(trx: Executor, tenantId: string, clientId?: string | null) {
++  if (clientId && !(await clientsRepository.findById(trx, tenantId, clientId))) {
++    throw notFound('Client');
++  }
++}
++
+ export async function listMatters(tenantId: string, query: MatterListQuery) {
+   const page = parsePagination(query);
+-  const { items, total } = await repository.list(db, tenantId, { status: query.status }, page);
++  const filter = { status: query.status, clientId: query.clientId };
++  const { items, total } = await repository.list(db, tenantId, filter, page);
+   return toPage(items, total, page);
+ }
+ 
+@@ -22,6 +31,7 @@ export async function getMatter(tenantId: string, id: string) {
+ 
+ export function createMatter(actor: Actor, input: CreateMatterInput) {
+   return db.transaction(async (trx) => {
++    await assertClientExists(trx, actor.tenantId, input.clientId);
+     const matter = await repository.insert(trx, actor.tenantId, input);
+     await recordAudit(trx, { ...actor, action: 'create', entity: 'matter', entityId: matter.id });
+     logger.info('matter_created', { matterId: matter.id });
+@@ -31,6 +41,7 @@ export function createMatter(actor: Actor, input: CreateMatterInput) {
+ 
+ export function updateMatter(actor: Actor, id: string, input: UpdateMatterInput) {
+   return db.transaction(async (trx) => {
++    await assertClientExists(trx, actor.tenantId, input.clientId);
+     const matter = await repository.update(trx, actor.tenantId, id, input);
+     if (!matter) throw notFound('Matter');
+     await recordAudit(trx, { ...actor, action: 'update', entity: 'matter', entityId: id });
+diff --git a/apps/web/src/mocks/handlers.ts b/apps/web/src/mocks/handlers.ts
+index 72c0739..e732047 100644
+--- a/apps/web/src/mocks/handlers.ts
++++ b/apps/web/src/mocks/handlers.ts
+@@ -5,6 +5,7 @@ const matters: Matter[] = Array.from({ length: 12 }, (_, i) => ({
+   id: `00000000-0000-4000-8000-0000000000${String(i + 10)}`,
+   title: `Matter ${i + 1}`,
+   clientName: 'Initech',
++  clientId: null,
+   status: 'open',
+   createdAt: '2026-01-01T00:00:00.000Z',
+   updatedAt: '2026-01-01T00:00:00.000Z',
+@@ -27,6 +28,7 @@ export const mattersHandlers = [
+     const matter: Matter = {
+       id: crypto.randomUUID(),
+       ...input,
++      clientId: null,
+       status: 'open',
+       createdAt: new Date().toISOString(),
+       updatedAt: new Date().toISOString(),
+diff --git a/packages/contracts/src/matters.ts b/packages/contracts/src/matters.ts
+index b8e5941..7ca1dd7 100644
+--- a/packages/contracts/src/matters.ts
++++ b/packages/contracts/src/matters.ts
+@@ -7,6 +7,7 @@ export const MatterSchema = z.object({
+   id: z.uuid(),
+   title: z.string(),
+   clientName: z.string(),
++  clientId: z.uuid().nullable(),
+   status: MatterStatusSchema,
+   createdAt: z.string(),
+   updatedAt: z.string(),
+@@ -16,6 +17,7 @@ export type Matter = z.infer<typeof MatterSchema>;
+ export const CreateMatterInput = z.object({
+   title: z.string().trim().min(1).max(200),
+   clientName: z.string().trim().min(1).max(200),
++  clientId: z.uuid().nullish(),
+ });
+ export type CreateMatterInput = z.infer<typeof CreateMatterInput>;
+ 
+@@ -23,6 +25,7 @@ export const UpdateMatterInput = z
+   .object({
+     title: z.string().trim().min(1).max(200),
+     clientName: z.string().trim().min(1).max(200),
++    clientId: z.uuid().nullable(),
+     status: MatterStatusSchema,
+   })
+   .partial()
+@@ -31,6 +34,7 @@ export type UpdateMatterInput = z.infer<typeof UpdateMatterInput>;
+ 
+ export const MatterListQuery = PaginationQuerySchema.extend({
+   status: MatterStatusSchema.optional(),
++  clientId: z.uuid().optional(),
+ });
+ export type MatterListQuery = z.infer<typeof MatterListQuery>;
+ 
