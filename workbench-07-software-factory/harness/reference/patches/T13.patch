@@ -473,21 +473,102 @@ index dac8965..193a4fa 100644
    return db.transaction(async (trx) => {
      const party = await repository.update(trx, actor.tenantId, id, input);
 diff --git a/apps/web/src/features/parties/PartiesPage.tsx b/apps/web/src/features/parties/PartiesPage.tsx
-index d40ff54..bb93662 100644
+index d40ff54..cdcdefa 100644
 --- a/apps/web/src/features/parties/PartiesPage.tsx
 +++ b/apps/web/src/features/parties/PartiesPage.tsx
-@@ -25,9 +25,9 @@ export function PartiesPage() {
+@@ -1,13 +1,13 @@
++import { useQueryClient } from '@tanstack/react-query';
+ import { useEffect, useState, type FormEvent } from 'react';
+ import { authHeaders } from '../../lib/session';
++import { partyKeys, useParties } from './queries';
+ 
+-type Party = { id: string; matterId: string; name: string; role: string; email: string; phone: string | null };
+ type MatterOption = { id: string; title: string };
+ 
+ export function PartiesPage() {
+   const [matters, setMatters] = useState<MatterOption[]>([]);
+   const [matterId, setMatterId] = useState('');
+-  const [parties, setParties] = useState<Party[]>([]);
+   const [error, setError] = useState(false);
+   const [name, setName] = useState('');
+   const [role, setRole] = useState('client');
+@@ -24,15 +24,10 @@ export function PartiesPage() {
+       .catch(() => setError(true));
    }, []);
  
-   const load = (id: string) =>
+-  const load = (id: string) =>
 -    fetch(`/api/parties?matterId=${id}`, { headers: authHeaders() })
-+    fetch(`/api/parties?matterId=${id}&pageSize=100`, { headers: authHeaders() })
-       .then((res) => res.json())
+-      .then((res) => res.json())
 -      .then(setParties)
-+      .then((page) => setParties(page.items))
-       .catch(() => setError(true));
+-      .catch(() => setError(true));
+-
+-  useEffect(() => {
+-    if (matterId) void load(matterId);
+-  }, [matterId]);
++  const queryClient = useQueryClient();
++  const partiesQuery = useParties(matterId);
++  const parties = partiesQuery.data?.items ?? [];
++  const reload = () => queryClient.invalidateQueries({ queryKey: partyKeys.list(matterId) });
  
-   useEffect(() => {
+   const add = async (event: FormEvent) => {
+     event.preventDefault();
+@@ -45,18 +40,18 @@ export function PartiesPage() {
+     setName('');
+     setEmail('');
+     setPhone('');
+-    await load(matterId);
++    await reload();
+   };
+ 
+   const remove = async (id: string) => {
+     await fetch(`/api/parties/${id}`, { method: 'DELETE', headers: authHeaders() });
+-    await load(matterId);
++    await reload();
+   };
+ 
+   return (
+     <section>
+       <h1>Parties</h1>
+-      {error && <p role="alert">Something went wrong.</p>}
++      {(error || partiesQuery.isError) && <p role="alert">Something went wrong.</p>}
+       <label>
+         Matter
+         <select value={matterId} onChange={(e) => setMatterId(e.target.value)}>
+diff --git a/apps/web/src/features/parties/api.ts b/apps/web/src/features/parties/api.ts
+new file mode 100644
+index 0000000..ea29d73
+--- /dev/null
++++ b/apps/web/src/features/parties/api.ts
+@@ -0,0 +1,9 @@
++import { PartyPageSchema } from '@base/contracts';
++import { authHeaders } from '../../lib/session';
++
++export async function fetchParties(matterId: string) {
++  const params = new URLSearchParams({ matterId, pageSize: '100' });
++  const res = await fetch(`/api/parties?${params}`, { headers: authHeaders() });
++  if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
++  return PartyPageSchema.parse(await res.json());
++}
+diff --git a/apps/web/src/features/parties/queries.ts b/apps/web/src/features/parties/queries.ts
+new file mode 100644
+index 0000000..276cbdb
+--- /dev/null
++++ b/apps/web/src/features/parties/queries.ts
+@@ -0,0 +1,14 @@
++import { useQuery } from '@tanstack/react-query';
++import { fetchParties } from './api';
++
++export const partyKeys = {
++  all: ['parties'] as const,
++  list: (matterId: string) => [...partyKeys.all, 'list', matterId] as const,
++};
++
++export const useParties = (matterId: string) =>
++  useQuery({
++    queryKey: partyKeys.list(matterId),
++    queryFn: () => fetchParties(matterId),
++    enabled: matterId !== '',
++  });
 diff --git a/packages/contracts/src/parties.ts b/packages/contracts/src/parties.ts
 index 4dbe956..8b9d6e7 100644
 --- a/packages/contracts/src/parties.ts
