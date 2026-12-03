@@ -4,9 +4,12 @@ Usage: python3 -I make_bench.py <runs-dir> [out-root]
 <runs-dir> holds the sequences of one phase (harness/bin/batch-*.sh log them under
 $HOME/pb-experiment/wb07/<phase>/runs). Each task of each finished sequence becomes
 <out-root>/results/<date>_<arm>/bench.json; out-root defaults to the workbench.
-Arm D is recorded as `with-schematics` and arm A as `without-schematics`, the only arms the
-dashboard knows. Sweep ids are wb07-ladder-<model> (phase 1) and wb07-ad-seqN (phase 2).
-Cost, tokens and wall time sum the session and its repair sessions.
+Arm A is recorded as `without-schematics` and every factory arm (D, N, M, B) as `with-schematics`,
+the only arms the dashboard knows; protocol_version names the real arm. Sweep ids are
+wb07-ladder-<model> (phase 1), wb07-ad-seqN (phase 2) and the sequence id otherwise (phase 3).
+Cost, tokens and wall time sum the session and its repair sessions. `builder_use` counts how the
+agent reached Project Builder: builder subcommands run in the shell, pbuilder MCP tool calls, and
+reads of the pbuilder skill.
 <out-root>/results-drift.json lists, per sequence and task, the violations introduced (fingerprints
 absent from the untouched base), the legacy violations still remaining, the repair count, whether
 the task was escalated (validate still at exit 6 after the last repair) and the findings of every
@@ -23,13 +26,14 @@ from pathlib import Path
 WB = Path(__file__).resolve().parents[1]
 RUNS = Path(sys.argv[1])
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else WB
-ARM = {"A": "without-schematics", "D": "with-schematics"}
+ARM = {"A": "without-schematics", "D": "with-schematics", "N": "with-schematics", "M": "with-schematics", "B": "with-schematics"}
 SEQUENCE = json.loads((WB / "harness/tasks/sequence.json").read_text())
 CONTEXT = {
     "host_os": f"macOS (Darwin {os.uname().release}) · Apple Silicon",
     "harness": "one headless agent per task: claude -p --bare --dangerously-skip-permissions, one container per sequence, sequences sequential",
-    "container": "pb-wb07 image (claude-runner, Claude Code 2.1.308, PostgreSQL 15) · pbuilder CLI 0.29.0 · @pbuilder/sdk 0.27.0",
 }
+CONTAINER = "pb-wb07 image (claude-runner, Claude Code 2.1.308, PostgreSQL 15) · pbuilder CLI {} · @pbuilder/sdk 0.27.0"
+BUILDER_CALL = re.compile(r"(?:^|[\s;&|(/])builder\s+(?:--?\S+\s+)*([a-z][\w-]*)")
 
 
 def read_json(path, default):
@@ -45,7 +49,10 @@ def sweep_id(name):
 
 
 def phase(name):
-    return "ladder" if name.startswith("wb07-ladder") else "ad" if name.startswith("wb07-ad") else "other"
+    for prefix, label in (("wb07-ladder", "ladder"), ("wb07-ad", "ad"), ("wb07-if", "interface")):
+        if name.startswith(prefix):
+            return label
+    return "other"
 
 
 def attempts(tdir):
@@ -59,6 +66,38 @@ def summed_usage(results):
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 total[key] = total.get(key, 0) + value
     return total
+
+
+def builder_use(atts):
+    """How the agent reached Project Builder: shell subcommands, MCP tools and pbuilder skill reads."""
+    shell, mcp, skill = {}, {}, 0
+    for att in atts:
+        try:
+            lines = (att / "stream.jsonl").read_text().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get("type") != "assistant":
+                continue
+            for block in event.get("message", {}).get("content") or []:
+                if block.get("type") != "tool_use":
+                    continue
+                name, args = block.get("name", ""), block.get("input") or {}
+                if name.startswith("mcp__pbuilder__"):
+                    tool = name.removeprefix("mcp__pbuilder__")
+                    mcp[tool] = mcp.get(tool, 0) + 1
+                elif name == "Bash":
+                    command = str(args.get("command", ""))
+                    for sub in BUILDER_CALL.findall(command):
+                        shell[sub] = shell.get(sub, 0) + 1
+                    skill += "skills/pbuilder" in command or "cd .claude/skills" in command
+                elif (name == "Skill" and "pbuilder" in str(args)) or "skills/pbuilder" in str(args.get("file_path", "")):
+                    skill += 1
+    return {"shell": shell, "mcp": mcp, "skill_reads": skill}
 
 
 def validate_runs(tdir):
@@ -106,12 +145,13 @@ for seq in sorted(p for p in RUNS.iterdir() if p.is_dir()):
         added = sum(1 for f in files for l in f.splitlines() if l.startswith("+") and not l.startswith("+++"))
         removed = sum(1 for f in files for l in f.splitlines() if l.startswith("-") and not l.startswith("---"))
         first = results[0] if results else {}
+        use = builder_use(atts)
         gates = [
             *({"gate": g, "pass": v == "pass", "seconds": None} for g, v in checks["gates"].items()),
             {"gate": "hidden tests", "pass": checks["hidden"].get(task["id"]) == "pass", "seconds": None},
             {"gate": "no regressions", "pass": not checks["regressions"], "seconds": None},
         ]
-        if arm == "D":
+        if arm != "A":
             gates.append({"gate": "builder validate", "pass": final_validate_ok, "seconds": None})
         bench = {
             "date": started.isoformat().replace("+00:00", "Z"),
@@ -121,7 +161,7 @@ for seq in sorted(p for p in RUNS.iterdir() if p.is_dir()):
                 "sweep_id": sweep,
                 "protocol_version": f"harness/bin/run-sequence.sh {arm} · task harness/tasks/{task['prompt']}",
                 "attempt": 1,
-                "context": CONTEXT,
+                "context": {**CONTEXT, "container": CONTAINER.format(meta.get("builder", "v0.29.0").removeprefix("builder version "))},
             },
             "agent": {
                 "model": "reference" if meta.get("agent") == "reference" else next(iter(first.get("modelUsage") or {}), meta.get("model")),
@@ -137,8 +177,9 @@ for seq in sorted(p for p in RUNS.iterdir() if p.is_dir()):
             "drift": {
                 "violations_introduced": checks["violations"],
                 "legacy_remaining": checks.get("legacy_remaining"),
-                "repairs": repairs if arm == "D" else None,
+                "repairs": repairs if arm != "A" else None,
                 "escalated": escalated,
+                "builder_use": use,
             },
             "output": {"files_created": sum(1 for f in files if "\nnew file mode" in f.split("@@", 1)[0]), "loc_delta": added - removed},
         }
@@ -163,8 +204,9 @@ for seq in sorted(p for p in RUNS.iterdir() if p.is_dir()):
                 "violations": checks["violations"],
                 "legacy_remaining": checks.get("legacy_remaining"),
                 "violation_details": checks.get("violation_details", []),
-                "repairs": repairs if arm == "D" else None,
+                "repairs": repairs if arm != "A" else None,
                 "escalated": escalated,
+                "builder_use": use,
                 "validate": validates,
             }
         )

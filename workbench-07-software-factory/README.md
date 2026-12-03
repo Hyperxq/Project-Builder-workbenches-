@@ -64,11 +64,17 @@ Holdout rules, written nowhere: not in AGENTS.md, not in the evaluation. They li
 ## The arms
 
 - **A**: AGENTS.md and the canon only. The `builder` binary is removed.
-- **D**: the factory in `harness/factory/` is registered, with the pbuilder skill that `builder init` 0.29.0 writes. It holds the `resource-slice` generator and the `conventions` evaluation. After every session the pipeline runs `builder --output=json validate`. On exit 6 (error findings) it starts a repair session whose prompt lists each finding's rule, path and message, then validates again. At most 2 repairs per task.
+- **D**: the factory in `harness/factory/` is registered, with the pbuilder skill that `builder init --agent claude-code` 0.36.0 writes (phases 1 and 2 ran on CLI 0.29.0 and its skill). It holds the `resource-slice` generator and the `conventions` evaluation. After every session the pipeline runs `builder --output=json validate`. On exit 6 (error findings) it starts a repair session whose prompt lists each finding's rule, path and message, then validates again. At most 2 repairs per task.
+
+- **N**: arm D without the pbuilder skill. The agent has the `builder` CLI and finds its way with `--help`.
+- **M**: arm D without the skill, reached only through the pbuilder MCP server (`builder mcp`, one tool per command). The binary moves out of PATH and shell calls to it are denied; the pipeline still runs validate.
+- **B**: arm D plus the pbuilder MCP server, so the agent has the CLI, the skill and the MCP tools.
+
+N, M and B share D's factory, validate gate, repairs and escalation; only the agent's route to Project Builder changes.
 
 When the last repair still leaves validate at exit 6, the task is escalated: the harness writes `<task>/escalated`, records it, and carries on. A real factory would hand that task to a human.
 
-Both arms get the same 21 prompts, the same model and the same base. The context each arm appends to the system prompt is in `harness/context/`.
+Every arm gets the same 21 prompts, the same model and the same base. The context each arm appends to the system prompt is in `harness/context/`.
 
 ## The tasks
 
@@ -127,25 +133,26 @@ The `conventions` evaluation takes the same approach. `harness/factory/conventio
 
 ## The pipeline
 
-`harness/bin/run-sequence.sh A|D <sequence-id>` runs one sequence in one container of the `pb-wb07:0.29.0` image:
+`harness/bin/run-sequence.sh A|D|N|M|B <sequence-id>` runs one sequence in one container of the `pb-wb07:0.36.0` image:
 
-1. copy the base, start PostgreSQL, `pnpm install --frozen-lockfile`, commit. Arm A removes `builder`; arm D overlays `harness/factory/`;
-2. per task: a headless session (`claude -p --bare ...`, prompt on stdin); in arm D the validate gate and its repairs; the checker; the diff; a commit.
+1. copy the base, start PostgreSQL, `pnpm install --frozen-lockfile`, commit. Arm A removes `builder`; the other arms overlay `harness/factory/` (N and M without its skill), and M and B register the MCP server;
+2. per task: a headless session (`claude -p --bare ...`, prompt on stdin); outside arm A the validate gate and its repairs; the checker; the diff; a commit.
 
-Per task the results land in `<runs>/<sequence>/<task>/`: `attempt-N/` (stream, result, wall seconds, and in arm D `validate.json` and `validate.exit`), `checks.json`, `diff.patch`.
+Per task the results land in `<runs>/<sequence>/<task>/`: `attempt-N/` (stream, result, wall seconds, and outside arm A `validate.json` and `validate.exit`), `checks.json`, `diff.patch`.
 
 ## Phases
 
 1. **Model ladder** (`harness/bin/batch-ladder.sh`): arm D, the first 8 tasks, `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`, one sequence each. It finds the cheapest model that completes the tasks.
 2. **A against D** (`harness/bin/batch-ad.sh`): 3 sequences per arm of all 21 tasks, the arm order alternating, one model. It compares drift and cost.
+3. **Interface** (`harness/bin/batch-interface.sh`): arms N, D, M and B, 3 sequences each of all 21 tasks, the arm order rotating, one model. It compares how the agent reaches the same factory: turns, tokens, cost, generator use, repairs and drift.
 
-Both run sequences one at a time and skip finished ones. Hypotheses are registered in `workbench.json` before the runs.
+All three run sequences one at a time and skip finished ones. Hypotheses are registered in `workbench.json` before the runs.
 
 ## How to run
 
 ```bash
-# Image: PostgreSQL, builder 0.29.0, Claude Code, the checker's tools, the pnpm store of the base
-docker build -f harness/image/Dockerfile -t pb-wb07:0.29.0 .
+# Image: PostgreSQL, builder 0.36.0, Claude Code, the checker's tools, the pnpm store of the base
+docker build -f harness/image/Dockerfile -t pb-wb07:0.36.0 .
 
 # Free proof of the whole pipeline, no agent and no API key: reference patches instead of claude
 AGENT=reference RUNS_DIR=/tmp/wb07-proof harness/bin/run-sequence.sh A ref-A
@@ -154,16 +161,18 @@ AGENT=reference RUNS_DIR=/tmp/wb07-proof harness/bin/run-sequence.sh D ref-D
 # Paid runs (the API key is read from the macOS Keychain item anthropic-api-key)
 harness/bin/batch-ladder.sh                # phase 1, TASKS_LIMIT=8, MODELS to override
 MODEL=claude-opus-5-5 harness/bin/batch-ad.sh   # phase 2, SEQS=3
+harness/bin/batch-interface.sh             # phase 3, SEQS=3, MODEL defaults to claude-sonnet-5-5
 
 # Scorecards for the dashboard and the drift record
 python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/phase1b/ladder/runs
 python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/phase1b/a-check/runs
 python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/phase2-sonnet/runs
+python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/interface/runs
 ```
 
 Environment: `MODEL` (default `claude-opus-5-5`), `BUDGET_USD` per session (default 10), `MAX_REPAIRS` (default 2), `TASKS_LIMIT`, `IMAGE`, `RUNS_DIR`.
 
-`make_bench.py` writes one scorecard per task session under `results/` (arm D as `with-schematics`, arm A as `without-schematics`; sweeps `wb07-ladder-<model>` and `wb07-ad-seqN`). Cost, tokens and wall time include the repair sessions. Each scorecard has a `drift` object: violations introduced, `legacy_remaining`, repair count and `escalated`. `results-drift.json` holds the same per sequence and task, plus every validate run's findings; each call replaces only the rows of the sequences in its runs dir.
+`make_bench.py` writes one scorecard per task session under `results/` (arm D as `with-schematics`, arm A as `without-schematics`; sweeps `wb07-ladder-<model>` and `wb07-ad-seqN`). Cost, tokens and wall time include the repair sessions. Each scorecard has a `drift` object: violations introduced, `legacy_remaining`, repair count, `escalated` and `builder_use` (builder subcommands run in the shell, pbuilder MCP tool calls, and reads of the skill). `results-drift.json` holds the same per sequence and task, plus every validate run's findings; each call replaces only the rows of the sequences in its runs dir.
 
 ## Proving the pieces without an agent
 

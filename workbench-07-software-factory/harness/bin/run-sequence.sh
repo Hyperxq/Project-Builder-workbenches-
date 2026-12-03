@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: run-sequence.sh A|D <sequence-id>
+# Usage: run-sequence.sh A|D|N|M|B <sequence-id>
 # One sequence: a fresh container with the base, then one headless session per task in
 # harness/tasks/sequence.json order. No session sees another's conversation; each finds the
 # repository as the last one left it, committed.
@@ -9,19 +9,23 @@
 #          to the agent in a repair session, at most MAX_REPAIRS times. When the last repair
 #          still leaves validate at exit 6, the task is escalated: <task>/escalated is written
 #          (a factory would hand it to a human) and the sequence goes on
+#   arm N  the factory and pipeline of D without the pbuilder skill: the agent has the builder CLI only
+#   arm M  the factory and pipeline of D without the skill, reached only through the pbuilder MCP
+#          server (`builder mcp`); the binary leaves PATH and shell calls to it are denied
+#   arm B  arm D plus the pbuilder MCP server: CLI, skill and MCP together
 # After the last attempt the checker scores the task, and the diff is kept and committed.
 #
-#   MODEL        claude-opus-5-5     BUDGET_USD  10 per session     IMAGE  pb-wb07:0.29.0
+#   MODEL        claude-opus-5-5     BUDGET_USD  10 per session     IMAGE  pb-wb07:0.36.0
 #   RUNS_DIR     $HOME/pb-experiment/wb07/adhoc     TASKS_LIMIT  run only the first N tasks
 #   MAX_REPAIRS  2                   AGENT=reference  apply harness/reference patches instead
 #                                    of calling claude (no API key, no cost)
 set -euo pipefail
 
-arm=${1:?usage: run-sequence.sh A|D <sequence-id>}
-seq_id=${2:?usage: run-sequence.sh A|D <sequence-id>}
-[[ $arm == A || $arm == D ]] || { echo "arm must be A or D" >&2; exit 1; }
+arm=${1:?usage: run-sequence.sh A|D|N|M|B <sequence-id>}
+seq_id=${2:?usage: run-sequence.sh A|D|N|M|B <sequence-id>}
+[[ $arm =~ ^[ADNMB]$ ]] || { echo "arm must be A, D, N, M or B" >&2; exit 1; }
 wb=$(cd "$(dirname "$0")/../.." && pwd)
-image=${IMAGE:-pb-wb07:0.29.0}
+image=${IMAGE:-pb-wb07:0.36.0}
 model=${MODEL:-claude-opus-5-5}
 budget=${BUDGET_USD:-10}
 agent=${AGENT:-claude}
@@ -48,17 +52,29 @@ tar -c -C "$wb/base" --exclude node_modules . | docker exec -i "$name" tar -x -C
 tar -c -C "$wb/harness" --exclude node_modules checker tasks reference | docker exec -i "$name" tar -x -C $home/harness
 docker exec "$name" pg_ctl -D '/home/agent/pgdata' -o '-k /tmp' -l /tmp/postgres.log -w start > /dev/null
 dx sh -c 'pnpm install --frozen-lockfile --prefer-offline > /tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; }'
+builder_version=$(docker exec "$name" builder --version)
+builder=$(docker exec "$name" sh -c 'command -v builder')
+agent_flags=()
 case $arm in
   A) docker exec -u root "$name" sh -c 'f=$(command -v builder) && mv "$f" "$f.disabled"' ;;
-  D) tar -c -C "$wb/harness/factory" --exclude='*.sh' --exclude node_modules . | docker exec -i "$name" tar -x -C "$repo" ;;
+  D | B) tar -c -C "$wb/harness/factory" --exclude='*.sh' --exclude node_modules . | docker exec -i "$name" tar -x -C "$repo" ;;
+  N | M) tar -c -C "$wb/harness/factory" --exclude='*.sh' --exclude node_modules --exclude .claude . | docker exec -i "$name" tar -x -C "$repo" ;;
 esac
+if [[ $arm == M ]]; then
+  docker exec -u root "$name" sh -c "mkdir -p /opt/pbuilder && mv '$builder' /opt/pbuilder/builder"
+  builder=/opt/pbuilder/builder
+  agent_flags+=(--disallowedTools "Bash(builder:*)" "Bash($builder:*)")
+fi
+if [[ $arm == M || $arm == B ]]; then
+  agent_flags+=(--strict-mcp-config --mcp-config "{\"mcpServers\":{\"pbuilder\":{\"command\":\"$builder\",\"args\":[\"mcp\"]}}}")
+fi
 dx git init -q
 dx sh -c 'printf "node_modules\ndist\n" >> .git/info/exclude'
 dx git add -A
 dx git "${git_as[@]}" commit -qm "Initial case management app"
 
-python3 -I -c 'import json,sys; print(json.dumps({"arm":sys.argv[1],"model":sys.argv[2],"agent":sys.argv[3],"sequence":sys.argv[4],"tasks_limit":int(sys.argv[5])}))' \
-  "$arm" "$model" "$agent" "$seq_id" "$limit" > "$logs/meta.json"
+python3 -I -c 'import json,sys; print(json.dumps({"arm":sys.argv[1],"model":sys.argv[2],"agent":sys.argv[3],"sequence":sys.argv[4],"tasks_limit":int(sys.argv[5]),"builder":sys.argv[6]}))' \
+  "$arm" "$model" "$agent" "$seq_id" "$limit" "$builder_version" > "$logs/meta.json"
 
 # session <attempt-dir> <prompt-file>: one headless session, or the reference patch.
 session() {
@@ -78,6 +94,7 @@ session() {
           --output-format stream-json \
           --dangerously-skip-permissions \
           --append-system-prompt "$(cat "$context")" \
+          ${agent_flags[@]+"${agent_flags[@]}"} \
       < "$prompt" > "$dir/stream.jsonl" 2> "$dir/stderr.log" \
       || echo "agent exited $?" >> "$dir/stderr.log"
   fi
@@ -88,7 +105,7 @@ session() {
 # validate <attempt-dir>: the gate. Exit 6 means error findings; the exit code and JSON are kept.
 validate() {
   local code=0
-  dx builder --output=json validate > "$1/validate.json" 2> "$1/validate.err" || code=$?
+  dx "$builder" --output=json validate > "$1/validate.json" 2> "$1/validate.err" || code=$?
   echo "$code" > "$1/validate.exit"
   echo "$code"
 }
@@ -123,7 +140,7 @@ for row in $(python3 -I -c 'import json,sys; print(" ".join(t["id"] + ":" + t["p
   attempt=1
   code=0
   session "$dir/attempt-1" "$wb/harness/tasks/$prompt" "$task"
-  if [[ $arm == D ]]; then
+  if [[ $arm != A ]]; then
     while :; do
       code=$(validate "$dir/attempt-$attempt")
       echo "$(date -u +%H:%M:%S) $task attempt $attempt validate exit $code"
@@ -136,7 +153,7 @@ for row in $(python3 -I -c 'import json,sys; print(" ".join(t["id"] + ":" + t["p
     done
   fi
   echo "$attempt" > "$dir/attempts"
-  if [[ $arm == D && $code == 6 ]]; then
+  if [[ $arm != A && $code == 6 ]]; then
     touch "$dir/escalated"
     echo "$(date -u +%H:%M:%S) $task escalated after $((attempt - 1)) repair(s)"
   fi
