@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "to": {
+      "type": "string",
+      "description": "Path of the sidebar entry whose icon changes, for example /authors"
+    },
+    "icon": {
+      "type": "string",
+      "description": "lucide-react icon name to use instead, for example UserRound"
+    }
+  }
+}

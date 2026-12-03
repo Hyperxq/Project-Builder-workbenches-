@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "Text shown in the sidebar footer"
+    }
+  }
+}

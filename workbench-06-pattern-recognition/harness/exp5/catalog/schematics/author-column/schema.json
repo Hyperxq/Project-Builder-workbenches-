@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Author field to show (camelCase), for example country"
+    },
+    "title": {
+      "type": "string",
+      "description": "Column header"
+    }
+  }
+}

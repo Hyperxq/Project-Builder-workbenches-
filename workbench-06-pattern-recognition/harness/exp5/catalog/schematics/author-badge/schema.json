@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Existing author field to show as a badge (camelCase), for example country"
+    }
+  }
+}

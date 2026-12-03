@@ -1,11 +1,13 @@
-"""Experiments 3 and 4: one dashboard scorecard per finished session, plus each schematic arm's choices.
+"""Experiments 3 to 5: one dashboard scorecard per finished session, plus each schematic arm's choices.
 
-Usage: EXPERIMENT=exp3|exp4 python3 -I make_bench.py [runs-dir]
+Usage: EXPERIMENT=exp3|exp4|exp5 python3 -I make_bench.py [runs-dir]
 Each task session of each finished sequence becomes one results/<date>_<arm>/ scorecard:
 by hand (a) is recorded as `without-schematics` and the catalog arm (b) as `with-schematics`.
 In experiment 4 the selection arm (c) is also `with-schematics`, the only other arm the dashboard
 knows, under its own sweeps (wb06-exp4-selection-seqN) so it never mixes with the catalog arm. The schematic arms' choices
 are summarised in results-selection.json (experiment 3) or results-selection-exp4.json.
+Experiment 5 names every sequence wb06-exp5-<a|b|c><size>-seqK and uses that name as the sweep id, so each arm and
+catalog size is its own sweep; its summary, results-selection-exp5.json, is keyed by arm and then by catalog size.
 """
 
 import json
@@ -26,12 +28,15 @@ EXECUTE = re.compile(r"builder\s+(?:--\S+\s+)*execute\s+(?:--\S+\s+)*(?:[\w-]+:)
 INFO = re.compile(r"builder\s+(?:--\S+\s+)*info\b")
 SHORTLIST = re.compile(r"builder\s+(?:--\S+\s+)*selection\s+(?:--\S+\s+)*shortlist\b")
 DRY_RUN = re.compile(r"builder\s+(?:--\S+\s+)*selection\s+(?:--\S+\s+)*dry-run\s+(?:--\S+\s+)*(?:[\w-]+:)?([\w-]+)")
+SIZE = re.compile(r"wb06-exp5-[abc](\d+)-seq")
 CONTEXT = {
     "host_os": f"macOS (Darwin {os.uname().release}) · Apple Silicon",
     "harness": "one headless agent per task: claude -p --bare --dangerously-skip-permissions, one container per sequence, sequences sequential",
     "container": "claude-runner image · pbuilder CLI 0.9.11 · @pbuilder/sdk 0.12.0"
     if EXPERIMENT == "exp3"
-    else "pb-wb06-exp4 image (claude-runner, Claude Code 2.1.308) · pbuilder CLI 0.29.0 · @pbuilder/sdk 0.27.0",
+    else "pb-wb06-exp4 image (claude-runner, Claude Code 2.1.308) · pbuilder CLI 0.29.0 · @pbuilder/sdk 0.27.0"
+    if EXPERIMENT == "exp4"
+    else "pb-wb06-exp5 image (claude-runner, Claude Code 2.1.308) · pbuilder CLI 0.30.0 · @pbuilder/sdk 0.27.0",
 }
 
 
@@ -71,7 +76,11 @@ for seq in sorted(RUNS.glob(f"wb06-{EXPERIMENT}-*-seq*")):
     if not (seq / SEQUENCE[-1]["id"] / "checks.json").exists():
         continue
     condition = (seq / "condition").read_text().strip()
-    sweep = f"wb06-{EXPERIMENT}-" + ("selection-" if condition == "selection" else "") + seq.name.rsplit("-", 1)[1]
+    size = int(SIZE.match(seq.name)[1]) if EXPERIMENT == "exp5" else None
+    if EXPERIMENT == "exp5":
+        sweep = seq.name
+    else:
+        sweep = f"wb06-{EXPERIMENT}-" + ("selection-" if condition == "selection" else "") + seq.name.rsplit("-", 1)[1]
     for task in SEQUENCE:
         tdir = seq / task["id"]
         result = json.loads((tdir / "result.json").read_text() or "{}")
@@ -87,7 +96,7 @@ for seq in sorted(RUNS.glob(f"wb06-{EXPERIMENT}-*-seq*")):
             "task": f"{task['id']} ({task['pattern']})",
             "run": {
                 "sweep_id": sweep,
-                "protocol_version": f"harness/bin/run-sequence.sh {condition} · task harness/tasks/{task['prompt']}",
+                "protocol_version": f"harness/bin/run-sequence.sh {condition}{f' (catalog size {size})' if size and condition != 'by-hand' else ''} · task harness/tasks/{task['prompt']}",
                 "attempt": 1,
                 "context": CONTEXT,
             },
@@ -120,7 +129,7 @@ for seq in sorted(RUNS.glob(f"wb06-{EXPERIMENT}-*-seq*")):
         (target / "agent-report.md").write_text(str(result.get("result", "")).rstrip() + "\n")
         count += 1
         if condition != "by-hand":
-            picks.append({"arm": condition, "sequence": seq.name, "task": task["id"], "pattern": task["pattern"], **selection(task, tdir / "stream.jsonl")})
+            picks.append({"arm": condition, **({"size": size} if size else {}), "sequence": seq.name, "task": task["id"], "pattern": task["pattern"], **selection(task, tdir / "stream.jsonl")})
 
 
 def summarise(picks):
@@ -139,7 +148,12 @@ def summarise(picks):
 
 if EXPERIMENT == "exp3":
     summary = summarise(picks)
-else:
+elif EXPERIMENT == "exp4":
     summary = {arm: summarise([p for p in picks if p["arm"] == arm]) for arm in sorted({p["arm"] for p in picks})}
+else:
+    summary = {
+        arm: {str(size): summarise([p for p in picks if (p["arm"], p.get("size")) == (arm, size)]) for size in sorted({p.get("size") for p in picks if p["arm"] == arm})}
+        for arm in sorted({p["arm"] for p in picks})
+    }
 SUMMARY.write_text(json.dumps(summary, indent=2) + "\n")
 print(count, "scorecards;", json.dumps(summary, default=str)[:600])

@@ -1,0 +1,16 @@
+{
+  "properties": {
+    "singular": {
+      "type": "string",
+      "description": "Entity name in the singular (kebab-case), for example book"
+    },
+    "plural": {
+      "type": "string",
+      "description": "Entity name in the plural (kebab-case), for example books"
+    },
+    "title": {
+      "type": "string",
+      "description": "Plural display name used as the list page heading, for example Books"
+    }
+  }
+}

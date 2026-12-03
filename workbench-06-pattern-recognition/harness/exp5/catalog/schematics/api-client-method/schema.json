@@ -1,0 +1,20 @@
+{
+  "properties": {
+    "feature": {
+      "type": "string",
+      "description": "Feature whose api object gets the method, for example authors"
+    },
+    "name": {
+      "type": "string",
+      "description": "Method name (camelCase), for example stats"
+    },
+    "path": {
+      "type": "string",
+      "description": "Path requested with GET, for example /authors/stats"
+    },
+    "response": {
+      "type": "string",
+      "description": "TypeScript type of the response body, for example { total: number }"
+    }
+  }
+}

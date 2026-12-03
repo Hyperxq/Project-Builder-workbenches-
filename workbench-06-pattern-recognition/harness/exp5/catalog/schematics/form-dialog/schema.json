@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Dialog name (kebab-case), for example invite-member"
+    },
+    "title": {
+      "type": "string",
+      "description": "Dialog title, for example Invite member"
+    }
+  }
+}

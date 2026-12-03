@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Resource name (kebab-case); the endpoint is GET /<name> and the route key GET_<NAME>"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "file": {
+      "type": "string",
+      "description": "Page component file to add the breadcrumb to, for example src/features/authors/presentation/authors-page.tsx"
+    },
+    "label": {
+      "type": "string",
+      "description": "Label of the current page, shown after Overview, for example Authors"
+    }
+  }
+}

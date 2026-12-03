@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Section heading, for example Getting started"
+    },
+    "caption": {
+      "type": "string",
+      "description": "The paragraph below the heading"
+    }
+  }
+}

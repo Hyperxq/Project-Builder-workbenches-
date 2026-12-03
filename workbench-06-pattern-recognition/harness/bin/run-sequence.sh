@@ -9,8 +9,10 @@
 #   catalog  experiment 3, arm B: harness/exp3/catalog registered in the repository
 #   selection  experiment 4, arm C: harness/exp4/catalog, the same schematics with selection
 #            metadata and the pbuilder skill that builder init 0.29.0 writes
-# EXPERIMENT overrides where by-hand and catalog log, so experiment 4 reruns them as its arms.
+# EXPERIMENT overrides where the conditions log, so experiments 4 and 5 rerun them as their arms.
 # SKILL_DIR replaces the selection arm's pbuilder skill with another one, for reruns on a newer CLI.
+# CATALOG_SIZE=N (experiment 5) installs the first N schematics of harness/exp5/catalog in place
+# of the fixed experiment 3 or 4 catalog; catalog is then arm B and selection arm C at size N.
 set -euo pipefail
 
 condition=$1 seq_id=$2
@@ -21,17 +23,22 @@ budget=${BUDGET_USD:-10}
 case $condition in
   exp2) context=$wb/harness/exp2/context.md experiment=exp2 ;;
   by-hand) context=$wb/harness/exp3/context-by-hand.md experiment=${EXPERIMENT:-exp3} ;;
-  catalog) context=$wb/harness/exp3/context-catalog.md experiment=${EXPERIMENT:-exp3} ;;
-  selection) context=$wb/harness/exp4/context-selection.md experiment=exp4 ;;
+  catalog) context=$wb/harness/exp3/context-catalog.md experiment=${EXPERIMENT:-exp3} catalog=$wb/harness/exp3/catalog ;;
+  selection) context=$wb/harness/exp4/context-selection.md experiment=${EXPERIMENT:-exp4} catalog=$wb/harness/exp4/catalog ;;
   *) echo "condition must be exp2, by-hand, catalog or selection" >&2; exit 1 ;;
 esac
 logs=${RUNS_DIR:-$HOME/pb-experiment/wb06/$experiment}/$seq_id
 name=pb-wb06-$seq_id
+catalog=${catalog:-}
 repo=/home/agent/repo
 git_as=(-c user.name=sequence -c user.email=sequence@local)
 
 [[ -e $logs ]] && { echo "sequence $seq_id already exists" >&2; exit 1; }
 mkdir -p "$logs"
+if [[ -n $catalog && -n ${CATALOG_SIZE:-} ]]; then
+  python3 -I "$wb/harness/exp5/materialise.py" "$condition" "$CATALOG_SIZE" "$logs/catalog"
+  catalog=$logs/catalog
+fi
 
 docker run -d --name "$name" --entrypoint sleep "$image" infinity > /dev/null
 trap 'docker rm -f "$name" > /dev/null' EXIT
@@ -45,9 +52,9 @@ case $condition in
     docker exec -w "$repo" "$name" rm -rf .claude/skills/pbuilder
     docker exec -u root "$name" sh -c 'f=$(command -v builder) && mv "$f" "$f.disabled"'
     ;;
-  catalog) tar -c -C "$wb/harness/exp3/catalog" . | docker exec -i "$name" tar -x -C "$repo" ;;
+  catalog) tar -c -C "$catalog" . | docker exec -i "$name" tar -x -C "$repo" ;;
   selection)
-    tar -c -C "$wb/harness/exp4/catalog" . | docker exec -i "$name" tar -x -C "$repo"
+    tar -c -C "$catalog" . | docker exec -i "$name" tar -x -C "$repo"
     if [[ -n ${SKILL_DIR:-} ]]; then
       docker exec -w "$repo" "$name" rm -rf .claude/skills/pbuilder
       tar -c -C "$SKILL_DIR" . | docker exec -i "$name" sh -c "mkdir -p $repo/.claude/skills/pbuilder && tar -x -C $repo/.claude/skills/pbuilder"

@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "label": {
+      "type": "string",
+      "description": "Sidebar label, for example Docs"
+    },
+    "url": {
+      "type": "string",
+      "description": "External URL opened in a new tab, for example https://example.com/docs"
+    }
+  }
+}

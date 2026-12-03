@@ -1,12 +1,13 @@
 # Workbench 06 — Pattern recognition and a schematic catalog
 
-**Status**: experiments 2 and 3 run on 2026-10-30, experiment 4 on 2026-12-02. Experiment 2: 10 sequences. Experiment 3: 3 sequences per arm; hypothesis not supported. Experiment 4: 3 sequences per arm; one of four hypotheses supported.
+**Status**: experiments 2 and 3 run on 2026-10-30, experiment 4 on 2026-12-02. Experiment 2: 10 sequences. Experiment 3: 3 sequences per arm; hypothesis not supported. Experiment 4: 3 sequences per arm; one of four hypotheses supported. Experiment 5: pre-registered, not run.
 
 Workbenches 01 to 05 hand the agent a schematic, or tell it to write one. This one asks two questions closer to everyday work, on a sequence of small product changes:
 
 - **Experiment 2**: given the option to author schematics and no rule about when, does the agent notice that a change repeats and automate it? At which repetition, and does it use what it built?
 - **Experiment 3**: given a catalog of reviewed schematics, some of them distractors, and no hint about which to use, is the sequence cheaper than writing everything by hand?
 - **Experiment 4**: with Selection (declared metadata, a Shortlist, a Dry Run with content and the choose loop in the skill), does finding a schematic get cheap enough to close experiment 3's gap?
+- **Experiment 5**: as the catalog grows from 5 to 30 schematics, at what size does Selection start to pay over a whole sequence?
 
 ## The sequence
 
@@ -73,6 +74,20 @@ Experiment 3 again, on CLI 0.29.0 and `@pbuilder/sdk` 0.27.0, with a third arm. 
 | C: selection | `with-schematics`, sweeps `wb06-exp4-selection-seqN` | `harness/exp4/catalog`: the same five schematics with a title, Jobs, keywords and a description each, a description on every input, and the skill `builder init` 0.29.0 writes, whose `choose.md` is the Selection loop; context `harness/exp4/context-selection.md` |
 
 Arm B keeps its old skill so that the metadata and the loop are the only difference from arm C. The four hypotheses come from roadmap Project-Builder-Schematics/project-builder-architecture#91 (H9). They are pre-registered in `harness/exp4/PROTOCOL.md`, and the two A/B comparisons are also in `workbench.json` (`wb06-selection-vs-hand`, `wb06-selection-vs-catalog`). `prove-catalog.sh` passed for both catalogs on the new image before any paid run.
+
+## Experiment 5: how large a catalog Selection pays for
+
+**Status**: pre-registered in `harness/exp5/PROTOCOL.md`, not run.
+
+Experiment 4 found no saving from Selection with five schematics. Experiment 5 repeats it on CLI 0.30.0 with catalogs of 5, 10, 11, 15 and 30 schematics, nested: the catalog of size N is the first N entries of one ordered list that starts with the experiment 4 catalog, and the 25 added schematics are distractors for this app (a filter on the Authors list, an MSW handler, a 404 page, a Zustand store and so on). Sizes 10 and 11 sit on either side of the Small Catalog limit of 10 selectable generators.
+
+| Arm | Sizes | Source |
+|---|---|---|
+| A: by hand | any | sequences 1 to 3 from experiment 4, 4 and 5 new |
+| B: catalog | 5, 15, 30 | at 5, sequences 1 to 3 from experiment 4 and 4 and 5 new; 15 and 30 new (`wb06-exp5-b<N>-seqK`) |
+| C: selection | 5, 10, 11, 15, 30 | new (`wb06-exp5-c<N>-seqK`) |
+
+The threshold is S_N, the cost of a ten-task sequence by hand minus its cost with Selection at N. Selection pays at N when S_N > 0 and the bootstrap 95% interval excludes 0. The hypotheses are H11-1 (pays from 15), H11-2 (cheaper than the catalog at 30), H11-3 (the right schematic on at least 33 of 35 pattern tasks at every size, no distractor run) and H11-4 (10 against 11, descriptive). The protocol also fixes how many sequences it takes to recover the cost of writing a schematic, using experiment 2's median of $0.38 for the session that wrote the static-page schematic. `harness/exp5/bootstrap.py` computes the intervals and flags any session whose cost is far below what its tokens imply. 5 sequences per arm and size make 390 new sessions, about $78 at about $0.20 each (estimated from experiment 4). With 5 sequences the interval can exclude 0 even when one sequence overlaps the other arm; the arms A and B at 5 mix experiment 4 sessions with newer ones, so the per-sequence totals are reported to show any step between the two groups.
 
 ## Results
 
@@ -151,6 +166,10 @@ harness/exp2/batch.sh && python3 -I harness/exp2/analyze.py              # exper
 harness/exp3/batch.sh && python3 -I harness/exp3/make_bench.py           # experiment 3, 3 sequences per arm
 docker build -t pb-wb06-exp4:0.29.0 harness/exp4/image                     # experiment 4 image
 harness/exp4/batch.sh && EXPERIMENT=exp4 python3 -I harness/exp3/make_bench.py   # experiment 4
+docker build -t pb-wb06-exp5:0.30.0 harness/exp5/image                     # experiment 5 image
+for n in 5 10 11 15 30; do IMAGE=pb-wb06-exp5:0.30.0 ARM=selection CATALOG_SIZE=$n harness/exp3/prove-catalog.sh; done   # and ARM=catalog for 15 and 30
+harness/exp5/batch.sh && EXPERIMENT=exp5 python3 -I harness/exp3/make_bench.py   # experiment 5, after the user approves the forecast
+python3 -I harness/exp5/bootstrap.py results --authoring-cost 0.38 > results-exp5.json
 ```
 
 Runs are sequential, never in parallel. The API key comes from the macOS Keychain (`anthropic-api-key`) on every session; logs stay under `~/pb-experiment/wb06/`. Forecast: about 100 sessions for experiment 2 and 60 for experiment 3, at roughly $1 each.

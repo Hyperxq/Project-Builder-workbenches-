@@ -1,0 +1,10 @@
+{
+  "properties": {
+    "sizes": {
+      "type": "string",
+      "required": false,
+      "default": "10,25,50",
+      "description": "Comma-separated page sizes offered by the select; must include 10, the default"
+    }
+  }
+}

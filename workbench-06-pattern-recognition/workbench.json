@@ -201,6 +201,336 @@
         }
       ],
       "interpretation": "Not supported: on pattern tasks the median tokens fell 17% against the catalog arm (148k against 178k), short of 30%; over all 30 sessions they rose 10%. Both arms chose the right schematic on all 21 pattern tasks. The Selection arm ran the Shortlist only 6 times, mostly on one-off tasks, and found its schematic through `builder info default`, which now shows each schematic's title and Jobs. In cost, Selection is +5% against the catalog over a whole sequence (bootstrap 95% interval −3% to +13%)."
+    },
+    {
+      "id": "wb06-exp5-selection-vs-hand-5",
+      "title": "Selection with 5 schematics against writing by hand",
+      "registered": "before-runs",
+      "hypothesis": "With a catalog of 5 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_5 > 0). Reported without a threshold at 5, 10 and 11; the status here only restates the sign of the total.",
+      "variable": "Whether the repository has the first 5 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
+      "constants": [
+        "Workbench 03 base with @pbuilder/sdk 0.27.0; prompts harness/tasks/T01 to T10 in sequence.json order",
+        "One headless session per task, claude -p --bare, one container per sequence, repository carried over and committed between sessions",
+        "claude-opus-5-5 and image pb-wb06-exp5:0.30.0 (Claude Code 2.1.308, pbuilder CLI 0.30.0) in every arm that runs builder",
+        "Sequences sequential, never in parallel",
+        "5 sequences per arm and size, 50 sessions each",
+        "Correctness scored by harness/checker/check-task.sh, outside the agent",
+        "Definitions in harness/exp5/PROTOCOL.md"
+      ],
+      "treatment": {
+        "label": "Selection, 5 schematics",
+        "sweeps": [
+          "wb06-exp5-c5-seq1",
+          "wb06-exp5-c5-seq2",
+          "wb06-exp5-c5-seq3",
+          "wb06-exp5-c5-seq4",
+          "wb06-exp5-c5-seq5"
+        ],
+        "arms": [
+          "with-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "baseline": {
+        "label": "By hand",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3",
+          "wb06-exp5-a5-seq4",
+          "wb06-exp5-a5-seq5"
+        ],
+        "arms": [
+          "without-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "prediction": {
+        "combine": "all",
+        "criteria": [
+          {
+            "metric": "cost_usd",
+            "aggregate": "sum",
+            "max_change_pct": -0.01
+          }
+        ]
+      },
+      "recorded_checks": []
+    },
+    {
+      "id": "wb06-exp5-selection-vs-hand-10",
+      "title": "Selection with 10 schematics against writing by hand",
+      "registered": "before-runs",
+      "hypothesis": "With a catalog of 10 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_10 > 0). Reported without a threshold at 5, 10 and 11; the status here only restates the sign of the total.",
+      "variable": "Whether the repository has the first 10 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
+      "constants": [
+        "Workbench 03 base with @pbuilder/sdk 0.27.0; prompts harness/tasks/T01 to T10 in sequence.json order",
+        "One headless session per task, claude -p --bare, one container per sequence, repository carried over and committed between sessions",
+        "claude-opus-5-5 and image pb-wb06-exp5:0.30.0 (Claude Code 2.1.308, pbuilder CLI 0.30.0) in every arm that runs builder",
+        "Sequences sequential, never in parallel",
+        "5 sequences per arm and size, 50 sessions each",
+        "Correctness scored by harness/checker/check-task.sh, outside the agent",
+        "Definitions in harness/exp5/PROTOCOL.md"
+      ],
+      "treatment": {
+        "label": "Selection, 10 schematics",
+        "sweeps": [
+          "wb06-exp5-c10-seq1",
+          "wb06-exp5-c10-seq2",
+          "wb06-exp5-c10-seq3",
+          "wb06-exp5-c10-seq4",
+          "wb06-exp5-c10-seq5"
+        ],
+        "arms": [
+          "with-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "baseline": {
+        "label": "By hand",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3",
+          "wb06-exp5-a5-seq4",
+          "wb06-exp5-a5-seq5"
+        ],
+        "arms": [
+          "without-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "prediction": {
+        "combine": "all",
+        "criteria": [
+          {
+            "metric": "cost_usd",
+            "aggregate": "sum",
+            "max_change_pct": -0.01
+          }
+        ]
+      },
+      "recorded_checks": []
+    },
+    {
+      "id": "wb06-exp5-selection-vs-hand-11",
+      "title": "Selection with 11 schematics against writing by hand",
+      "registered": "before-runs",
+      "hypothesis": "With a catalog of 11 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_11 > 0). Reported without a threshold at 5, 10 and 11; the status here only restates the sign of the total.",
+      "variable": "Whether the repository has the first 11 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
+      "constants": [
+        "Workbench 03 base with @pbuilder/sdk 0.27.0; prompts harness/tasks/T01 to T10 in sequence.json order",
+        "One headless session per task, claude -p --bare, one container per sequence, repository carried over and committed between sessions",
+        "claude-opus-5-5 and image pb-wb06-exp5:0.30.0 (Claude Code 2.1.308, pbuilder CLI 0.30.0) in every arm that runs builder",
+        "Sequences sequential, never in parallel",
+        "5 sequences per arm and size, 50 sessions each",
+        "Correctness scored by harness/checker/check-task.sh, outside the agent",
+        "Definitions in harness/exp5/PROTOCOL.md"
+      ],
+      "treatment": {
+        "label": "Selection, 11 schematics",
+        "sweeps": [
+          "wb06-exp5-c11-seq1",
+          "wb06-exp5-c11-seq2",
+          "wb06-exp5-c11-seq3",
+          "wb06-exp5-c11-seq4",
+          "wb06-exp5-c11-seq5"
+        ],
+        "arms": [
+          "with-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "baseline": {
+        "label": "By hand",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3",
+          "wb06-exp5-a5-seq4",
+          "wb06-exp5-a5-seq5"
+        ],
+        "arms": [
+          "without-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "prediction": {
+        "combine": "all",
+        "criteria": [
+          {
+            "metric": "cost_usd",
+            "aggregate": "sum",
+            "max_change_pct": -0.01
+          }
+        ]
+      },
+      "recorded_checks": []
+    },
+    {
+      "id": "wb06-exp5-selection-vs-hand-15",
+      "title": "Selection with 15 schematics against writing by hand",
+      "registered": "before-runs",
+      "hypothesis": "With a catalog of 15 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_15 > 0). Threshold applies at 15 and 30.",
+      "variable": "Whether the repository has the first 15 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
+      "constants": [
+        "Workbench 03 base with @pbuilder/sdk 0.27.0; prompts harness/tasks/T01 to T10 in sequence.json order",
+        "One headless session per task, claude -p --bare, one container per sequence, repository carried over and committed between sessions",
+        "claude-opus-5-5 and image pb-wb06-exp5:0.30.0 (Claude Code 2.1.308, pbuilder CLI 0.30.0) in every arm that runs builder",
+        "Sequences sequential, never in parallel",
+        "5 sequences per arm and size, 50 sessions each",
+        "Correctness scored by harness/checker/check-task.sh, outside the agent",
+        "Definitions in harness/exp5/PROTOCOL.md"
+      ],
+      "treatment": {
+        "label": "Selection, 15 schematics",
+        "sweeps": [
+          "wb06-exp5-c15-seq1",
+          "wb06-exp5-c15-seq2",
+          "wb06-exp5-c15-seq3",
+          "wb06-exp5-c15-seq4",
+          "wb06-exp5-c15-seq5"
+        ],
+        "arms": [
+          "with-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "baseline": {
+        "label": "By hand",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3",
+          "wb06-exp5-a5-seq4",
+          "wb06-exp5-a5-seq5"
+        ],
+        "arms": [
+          "without-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "prediction": {
+        "combine": "all",
+        "criteria": [
+          {
+            "metric": "cost_usd",
+            "aggregate": "sum",
+            "max_change_pct": -0.01
+          }
+        ]
+      },
+      "recorded_checks": []
+    },
+    {
+      "id": "wb06-exp5-selection-vs-hand-30",
+      "title": "Selection with 30 schematics against writing by hand",
+      "registered": "before-runs",
+      "hypothesis": "With a catalog of 30 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_30 > 0). Threshold applies at 15 and 30.",
+      "variable": "Whether the repository has the first 30 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
+      "constants": [
+        "Workbench 03 base with @pbuilder/sdk 0.27.0; prompts harness/tasks/T01 to T10 in sequence.json order",
+        "One headless session per task, claude -p --bare, one container per sequence, repository carried over and committed between sessions",
+        "claude-opus-5-5 and image pb-wb06-exp5:0.30.0 (Claude Code 2.1.308, pbuilder CLI 0.30.0) in every arm that runs builder",
+        "Sequences sequential, never in parallel",
+        "5 sequences per arm and size, 50 sessions each",
+        "Correctness scored by harness/checker/check-task.sh, outside the agent",
+        "Definitions in harness/exp5/PROTOCOL.md"
+      ],
+      "treatment": {
+        "label": "Selection, 30 schematics",
+        "sweeps": [
+          "wb06-exp5-c30-seq1",
+          "wb06-exp5-c30-seq2",
+          "wb06-exp5-c30-seq3",
+          "wb06-exp5-c30-seq4",
+          "wb06-exp5-c30-seq5"
+        ],
+        "arms": [
+          "with-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "baseline": {
+        "label": "By hand",
+        "sweeps": [
+          "wb06-exp4-seq1",
+          "wb06-exp4-seq2",
+          "wb06-exp4-seq3",
+          "wb06-exp5-a5-seq4",
+          "wb06-exp5-a5-seq5"
+        ],
+        "arms": [
+          "without-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "prediction": {
+        "combine": "all",
+        "criteria": [
+          {
+            "metric": "cost_usd",
+            "aggregate": "sum",
+            "max_change_pct": -0.01
+          }
+        ]
+      },
+      "recorded_checks": []
+    },
+    {
+      "id": "wb06-exp5-selection-vs-catalog-30",
+      "title": "Selection against the catalog with 30 schematics",
+      "registered": "before-runs",
+      "hypothesis": "With 30 schematics, the total cost of a ten-task sequence with Selection is lower than with the path-only catalog, with a bootstrap 95% interval of the median difference that excludes 0 (H11-2).",
+      "variable": "The same 30 schematics either with selection metadata, input descriptions and the 0.30.0 skill, or path-only with the 0.9.11 skill.",
+      "constants": [
+        "Workbench 03 base with @pbuilder/sdk 0.27.0; prompts harness/tasks/T01 to T10 in sequence.json order",
+        "One headless session per task, claude -p --bare, one container per sequence, repository carried over and committed between sessions",
+        "claude-opus-5-5 and image pb-wb06-exp5:0.30.0 (Claude Code 2.1.308, pbuilder CLI 0.30.0) in every arm that runs builder",
+        "Sequences sequential, never in parallel",
+        "5 sequences per arm and size, 50 sessions each",
+        "Correctness scored by harness/checker/check-task.sh, outside the agent",
+        "Definitions in harness/exp5/PROTOCOL.md"
+      ],
+      "treatment": {
+        "label": "Selection, 30 schematics",
+        "sweeps": [
+          "wb06-exp5-c30-seq1",
+          "wb06-exp5-c30-seq2",
+          "wb06-exp5-c30-seq3",
+          "wb06-exp5-c30-seq4",
+          "wb06-exp5-c30-seq5"
+        ],
+        "arms": [
+          "with-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "baseline": {
+        "label": "Catalog, 30 schematics",
+        "sweeps": [
+          "wb06-exp5-b30-seq1",
+          "wb06-exp5-b30-seq2",
+          "wb06-exp5-b30-seq3",
+          "wb06-exp5-b30-seq4",
+          "wb06-exp5-b30-seq5"
+        ],
+        "arms": [
+          "with-schematics"
+        ],
+        "expected_runs": 50
+      },
+      "prediction": {
+        "combine": "all",
+        "criteria": [
+          {
+            "metric": "cost_usd",
+            "aggregate": "sum",
+            "max_change_pct": -0.01
+          }
+        ]
+      },
+      "recorded_checks": []
     }
   ]
 }

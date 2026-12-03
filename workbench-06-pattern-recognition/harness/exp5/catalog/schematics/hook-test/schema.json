@@ -1,0 +1,18 @@
+{
+  "properties": {
+    "feature": {
+      "type": "string",
+      "description": "Feature folder holding the hook (kebab-case), for example authors; the hook lives in src/features/<feature>/application/use-<feature>.ts"
+    },
+    "hook": {
+      "type": "string",
+      "description": "Name of the exported query hook to test, for example useAuthorsList"
+    },
+    "args": {
+      "type": "string",
+      "required": false,
+      "default": "",
+      "description": "Arguments passed to the hook, as TypeScript source, for example {} for useAuthorsList or 1 for useAuthor"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "properties": {
+    "slug": {
+      "type": "string",
+      "description": "URL path segment (kebab-case), for example settings"
+    },
+    "title": {
+      "type": "string",
+      "description": "Page heading, for example Settings"
+    },
+    "tabs": {
+      "type": "string",
+      "description": "Comma-separated tab labels; the first one opens by default, for example General,Billing"
+    }
+  }
+}

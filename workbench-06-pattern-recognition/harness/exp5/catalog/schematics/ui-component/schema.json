@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Component file name (kebab-case), for example callout"
+    }
+  }
+}

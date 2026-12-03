@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "route": {
+      "type": "string",
+      "description": "Route to open, for example /authors"
+    },
+    "heading": {
+      "type": "string",
+      "description": "Text of the page's h1, for example Authors"
+    }
+  }
+}

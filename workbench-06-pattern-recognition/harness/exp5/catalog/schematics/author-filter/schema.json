@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "countries": {
+      "type": "string",
+      "description": "Comma-separated countries offered by the filter, for example Argentina,Colombia"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Hook name without the use prefix (PascalCase), for example AuthorsByCountry"
+    },
+    "method": {
+      "type": "string",
+      "description": "Existing authorsApi method the hook calls with one argument, for example list"
+    }
+  }
+}

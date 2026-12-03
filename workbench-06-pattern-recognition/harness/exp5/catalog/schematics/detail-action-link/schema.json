@@ -1,0 +1,16 @@
+{
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Author field appended to the URL (camelCase), one that always has a value, for example authorId"
+    },
+    "url": {
+      "type": "string",
+      "description": "URL the link opens, up to where the field value goes, for example https://example.com/authors/"
+    },
+    "label": {
+      "type": "string",
+      "description": "Button text, for example Public profile"
+    }
+  }
+}

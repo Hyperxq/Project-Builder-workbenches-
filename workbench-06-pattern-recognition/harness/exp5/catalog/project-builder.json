@@ -1,0 +1,448 @@
+{
+  "$schema": "./node_modules/@pbuilder/sdk/schemas/project-builder.schema.json",
+  "version": "1",
+  "collections": {
+    "default": {
+      "author-field": {
+        "path": "./schematics/author-field",
+        "title": "Adds an optional field to the Author entity",
+        "jobs": [
+          "add a field to the author",
+          "add an author field"
+        ],
+        "keywords": [
+          "author",
+          "field",
+          "form"
+        ],
+        "description": "Adds an optional field to the Author entity across its layers: the Zod schema, an optional input on the create and edit forms, the mock API's create and update, and a row on the author detail page."
+      },
+      "static-page": {
+        "path": "./schematics/static-page",
+        "title": "Adds a static page with its sidebar entry",
+        "jobs": [
+          "add a static page",
+          "add a page to the sidebar"
+        ],
+        "keywords": [
+          "page",
+          "sidebar"
+        ],
+        "description": "Adds a static page: a route file at /<slug> with an h1 and one paragraph, and its entry at the end of the sidebar."
+      },
+      "author-column": {
+        "path": "./schematics/author-column",
+        "title": "Adds a column to the Authors list table",
+        "jobs": [
+          "add a column to the authors list",
+          "show an author field in the list"
+        ],
+        "keywords": [
+          "author",
+          "column",
+          "table"
+        ],
+        "description": "Adds a column to the Authors list table, showing an existing Author field with a dash when it is not set."
+      },
+      "redirect-route": {
+        "path": "./schematics/redirect-route",
+        "title": "Adds a route that redirects to another path",
+        "jobs": [
+          "redirect a path",
+          "add a redirect route"
+        ],
+        "keywords": [
+          "redirect",
+          "route",
+          "legacy url"
+        ],
+        "description": "Adds a route at /<slug> that renders nothing and redirects to another path, for renamed or legacy URLs."
+      },
+      "overview-card": {
+        "path": "./schematics/overview-card",
+        "title": "Adds an entity card to the Overview page",
+        "jobs": [
+          "add a card to the overview page",
+          "link an entity from the overview"
+        ],
+        "keywords": [
+          "overview",
+          "card"
+        ],
+        "description": "Adds a card linking to an entity's list page as the last card of the Overview page's Entities section."
+      },
+      "author-filter": {
+        "path": "./schematics/author-filter",
+        "title": "Adds a country filter to the Authors list",
+        "jobs": [
+          "filter the authors list",
+          "narrow authors by country"
+        ],
+        "keywords": [
+          "author",
+          "filter",
+          "country",
+          "list"
+        ],
+        "description": "Adds a country select above the Authors list and filters the rows through a search param."
+      },
+      "sidebar-footer-text": {
+        "path": "./schematics/sidebar-footer-text",
+        "title": "Adds a line of text to the sidebar footer",
+        "jobs": [
+          "add text to the sidebar footer",
+          "show a note below the navigation"
+        ],
+        "keywords": [
+          "sidebar",
+          "footer",
+          "text"
+        ],
+        "description": "Adds a fixed line of text to the sidebar footer, next to the mock indicator."
+      },
+      "mock-endpoint": {
+        "path": "./schematics/mock-endpoint",
+        "title": "Adds a mocked GET endpoint",
+        "jobs": [
+          "mock a new endpoint",
+          "add an MSW handler"
+        ],
+        "keywords": [
+          "msw",
+          "mock",
+          "handler",
+          "endpoint"
+        ],
+        "description": "Adds an MSW handler for a new GET route with its route key, fixture and handler spec."
+      },
+      "ui-component": {
+        "path": "./schematics/ui-component",
+        "title": "Adds a UI component",
+        "jobs": [
+          "add a component to the design system",
+          "create a reusable component"
+        ],
+        "keywords": [
+          "component",
+          "ui",
+          "variants"
+        ],
+        "description": "Adds a component under components/ui with class-variance-authority variants and a test."
+      },
+      "not-found-page": {
+        "path": "./schematics/not-found-page",
+        "title": "Adds a 404 page",
+        "jobs": [
+          "add a not found page",
+          "handle unknown urls"
+        ],
+        "keywords": [
+          "404",
+          "not found",
+          "route"
+        ],
+        "description": "Adds a catch-all route that renders a not found message with a link back to the Overview."
+      },
+      "dashboard-section": {
+        "path": "./schematics/dashboard-section",
+        "title": "Adds a section to the Overview page",
+        "jobs": [
+          "add a section to the overview",
+          "add content to the dashboard"
+        ],
+        "keywords": [
+          "overview",
+          "dashboard",
+          "section"
+        ],
+        "description": "Adds a titled section with a heading and a caption below the Entities section of the Overview page."
+      },
+      "author-badge": {
+        "path": "./schematics/author-badge",
+        "title": "Adds a badge to the author detail page",
+        "jobs": [
+          "show a badge on the author page",
+          "highlight an author attribute"
+        ],
+        "keywords": [
+          "author",
+          "badge",
+          "detail"
+        ],
+        "description": "Adds a badge next to the author's name on the detail page, shown when an existing author field has a value."
+      },
+      "query-hook": {
+        "path": "./schematics/query-hook",
+        "title": "Adds a query hook",
+        "jobs": [
+          "add a data hook",
+          "read data with TanStack Query"
+        ],
+        "keywords": [
+          "query",
+          "hook",
+          "react-query"
+        ],
+        "description": "Adds a TanStack Query hook and its key for an existing api method."
+      },
+      "sidebar-link-external": {
+        "path": "./schematics/sidebar-link-external",
+        "title": "Adds an external link to the sidebar",
+        "jobs": [
+          "link to an external site from the sidebar",
+          "add a docs link"
+        ],
+        "keywords": [
+          "sidebar",
+          "link",
+          "external"
+        ],
+        "description": "Adds a sidebar entry that opens an external URL in a new tab."
+      },
+      "e2e-spec": {
+        "path": "./schematics/e2e-spec",
+        "title": "Adds an end-to-end spec for a route",
+        "jobs": [
+          "add an e2e test",
+          "test a page in the browser"
+        ],
+        "keywords": [
+          "playwright",
+          "e2e",
+          "spec"
+        ],
+        "description": "Adds a Playwright spec that opens a route in mock mode and checks its heading."
+      },
+      "zustand-store": {
+        "path": "./schematics/zustand-store",
+        "title": "Adds a Zustand store",
+        "jobs": [
+          "add client state",
+          "create a store"
+        ],
+        "keywords": [
+          "zustand",
+          "store",
+          "state"
+        ],
+        "description": "Adds a small Zustand store under shared/stores with a test."
+      },
+      "typed-env-config": {
+        "path": "./schematics/typed-env-config",
+        "title": "Adds a typed environment variable",
+        "jobs": [
+          "add an env variable",
+          "read configuration from the environment"
+        ],
+        "keywords": [
+          "env",
+          "config",
+          "vite"
+        ],
+        "description": "Adds a VITE_ variable to .env.development, its type, and a typed reader under shared/config."
+      },
+      "form-dialog": {
+        "path": "./schematics/form-dialog",
+        "title": "Adds a form in a dialog",
+        "jobs": [
+          "collect input in a dialog",
+          "add a modal form"
+        ],
+        "keywords": [
+          "dialog",
+          "form",
+          "zod"
+        ],
+        "description": "Adds a dialog with a react-hook-form form validated by a Zod schema, and a test."
+      },
+      "empty-state": {
+        "path": "./schematics/empty-state",
+        "title": "Adds an empty-state component",
+        "jobs": [
+          "show an empty state",
+          "add a no-results message"
+        ],
+        "keywords": [
+          "empty",
+          "state",
+          "component"
+        ],
+        "description": "Adds a reusable empty-state component built on the Empty primitive, with a test."
+      },
+      "confirm-dialog": {
+        "path": "./schematics/confirm-dialog",
+        "title": "Adds a confirm dialog component",
+        "jobs": [
+          "ask before a destructive action",
+          "add a confirmation dialog"
+        ],
+        "keywords": [
+          "confirm",
+          "dialog",
+          "alert"
+        ],
+        "description": "Adds a reusable confirm dialog built on the alert dialog, with a test."
+      },
+      "page-size-select": {
+        "path": "./schematics/page-size-select",
+        "title": "Adds a page-size select to the Authors list",
+        "jobs": [
+          "let users choose the page size",
+          "change rows per page"
+        ],
+        "keywords": [
+          "pagination",
+          "page size",
+          "select"
+        ],
+        "description": "Adds a select for the page size to the Authors list, replacing the fixed page size."
+      },
+      "entity-feature": {
+        "path": "./schematics/entity-feature",
+        "title": "Adds a feature module for a new entity",
+        "jobs": [
+          "add a new entity",
+          "scaffold a feature"
+        ],
+        "keywords": [
+          "entity",
+          "feature",
+          "scaffold"
+        ],
+        "description": "Adds the domain schema, api object, query hooks and list page of a new entity under features."
+      },
+      "hook-test": {
+        "path": "./schematics/hook-test",
+        "title": "Adds a test for an existing hook",
+        "jobs": [
+          "test a hook",
+          "cover a query hook"
+        ],
+        "keywords": [
+          "test",
+          "hook",
+          "vitest"
+        ],
+        "description": "Adds a test file that renders an existing application-layer hook against the mock API."
+      },
+      "breadcrumb-route": {
+        "path": "./schematics/breadcrumb-route",
+        "title": "Adds a breadcrumb to a page",
+        "jobs": [
+          "add a breadcrumb",
+          "show where the user is"
+        ],
+        "keywords": [
+          "breadcrumb",
+          "route",
+          "navigation"
+        ],
+        "description": "Adds a breadcrumb trail at the top of an existing page."
+      },
+      "tabs-page": {
+        "path": "./schematics/tabs-page",
+        "title": "Adds a page with tabs",
+        "jobs": [
+          "add a tabbed page",
+          "split a page into tabs"
+        ],
+        "keywords": [
+          "tabs",
+          "page",
+          "route"
+        ],
+        "description": "Adds a route with a tab list and one placeholder panel per tab."
+      },
+      "sidebar-icon": {
+        "path": "./schematics/sidebar-icon",
+        "title": "Changes a sidebar entry's icon",
+        "jobs": [
+          "change the sidebar icon",
+          "pick another icon for a menu entry"
+        ],
+        "keywords": [
+          "sidebar",
+          "icon",
+          "lucide"
+        ],
+        "description": "Replaces the icon of an existing sidebar entry with another lucide icon."
+      },
+      "detail-action-link": {
+        "path": "./schematics/detail-action-link",
+        "title": "Adds a link button to the author detail page",
+        "jobs": [
+          "add a link to the author page",
+          "open an external profile from an author"
+        ],
+        "keywords": [
+          "author",
+          "detail",
+          "link",
+          "button"
+        ],
+        "description": "Adds a button on the author detail page that opens an https URL built from an author field."
+      },
+      "api-client-method": {
+        "path": "./schematics/api-client-method",
+        "title": "Adds a method to a feature's api object",
+        "jobs": [
+          "add an api call",
+          "call a new endpoint from a feature"
+        ],
+        "keywords": [
+          "api",
+          "client",
+          "fetch"
+        ],
+        "description": "Adds a typed GET method to a feature's api object for a given path."
+      },
+      "theme-toggle": {
+        "path": "./schematics/theme-toggle",
+        "title": "Adds a light and dark toggle to the sidebar",
+        "jobs": [
+          "switch themes",
+          "add a dark mode button"
+        ],
+        "keywords": [
+          "theme",
+          "dark mode",
+          "sidebar"
+        ],
+        "description": "Adds a button in the sidebar footer that switches between light and dark with next-themes."
+      },
+      "date-format-util": {
+        "path": "./schematics/date-format-util",
+        "title": "Adds a date formatting helper",
+        "jobs": [
+          "format a date",
+          "add a date helper"
+        ],
+        "keywords": [
+          "date",
+          "format",
+          "util"
+        ],
+        "description": "Adds a formatDate helper under lib that formats an ISO date for display, with a test."
+      }
+    }
+  },
+  "externals": {},
+  "settings": {
+    "autoInstall": true,
+    "conflictPolicy": "child-wins",
+    "depValidation": "dev",
+    "schematicCollections": [
+      "default"
+    ]
+  },
+  "skill": {
+    "enabled": true,
+    "path": ".claude/skills/pbuilder/SKILL.md"
+  },
+  "glob": {
+    "exclude": [
+      ".git/**",
+      "node_modules/**"
+    ]
+  }
+}

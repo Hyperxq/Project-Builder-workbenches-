@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Variable name without the VITE_ prefix (UPPER_SNAKE_CASE), for example SUPPORT_EMAIL"
+    },
+    "value": {
+      "type": "string",
+      "description": "Development value written to .env.development"
+    }
+  }
+}
