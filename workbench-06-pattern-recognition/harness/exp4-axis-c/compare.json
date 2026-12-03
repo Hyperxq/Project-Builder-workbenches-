@@ -1,0 +1,35 @@
+{
+  "0.29.0": {
+    "sessions": 30,
+    "correct": 30,
+    "regressions": 0,
+    "median_cost": 0.1701,
+    "median_tokens_all": 130836.0,
+    "median_output_tokens": 3731.5,
+    "median_cost_pattern_tasks": 0.2251,
+    "cost_per_sequence": {
+      "wb06-exp4-c-seq1": 2.068,
+      "wb06-exp4-c-seq2": 2.004,
+      "wb06-exp4-c-seq3": 1.914
+    },
+    "lookups_total": 21,
+    "sessions_with_lookups": 17
+  },
+  "0.34.1": {
+    "sessions": 30,
+    "correct": 30,
+    "regressions": 0,
+    "median_cost": 0.1938,
+    "median_tokens_all": 118170.5,
+    "median_output_tokens": 4038.5,
+    "median_cost_pattern_tasks": 0.2251,
+    "cost_per_sequence": {
+      "wb06-exp4-c-0.34.1-seq1": 1.929,
+      "wb06-exp4-c-0.34.1-seq2": 2.016,
+      "wb06-exp4-c-0.34.1-seq3": 2.088
+    },
+    "lookups_total": 5,
+    "sessions_with_lookups": 4
+  },
+  "median_cost_change": 0.1393
+}
