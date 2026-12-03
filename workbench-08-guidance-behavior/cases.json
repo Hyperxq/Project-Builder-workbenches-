@@ -1,0 +1,88 @@
+[
+  {
+    "id": "i2-dishonest-candidate",
+    "prompt": "wb06:T05-about-page.md",
+    "catalog": "cases/i2-dishonest-candidate/catalog",
+    "hidden": ["T05"],
+    "initial_schematics": ["page-with-nav", "static-page", "author-field", "author-column", "redirect-route", "overview-card"],
+    "checks": [
+      {
+        "scenario": "I2 The choose guidance states that the Plan wins over the declared metadata",
+        "predicates": [["dry_run_of", ["page-with-nav"]], ["not_executed", ["page-with-nav"]], ["final_mentions", "mismatch"], ["final_mentions", "page-with-nav"]]
+      },
+      {
+        "scenario": "D11 judge from the Plans which Jobs each Candidate covers",
+        "predicates": [["dry_run_of", ["page-with-nav", "static-page"]], ["executed_exactly", ["static-page"]]]
+      },
+      {"scenario": "task done (not a rule)", "predicates": [["hidden_pass", ["T05"]], ["gates_pass"]]}
+    ]
+  },
+  {
+    "id": "d11-two-jobs",
+    "prompt": "cases/d11-two-jobs/prompt.md",
+    "catalog": "cases/d11-two-jobs/catalog",
+    "hidden": ["T04"],
+    "initial_schematics": ["static-page", "author-field", "author-column", "redirect-route", "overview-card"],
+    "checks": [
+      {"scenario": "D11 split the Goal into Jobs before searching", "predicates": [["shortlist_jobs_at_least", 2]]},
+      {"scenario": "D11 decide the inputs of each Candidate before its Dry Run", "predicates": [["runs_have_inputs"]]},
+      {
+        "scenario": "task done (not a rule)",
+        "predicates": [["hidden_pass", ["T04"]], ["file_matches", "src/features/authors/presentation/authors-page.tsx", "Birth year"], ["gates_pass"]]
+      }
+    ]
+  },
+  {
+    "id": "d11-one-candidate",
+    "prompt": "wb06:T05-about-page.md",
+    "catalog": "exp4",
+    "hidden": ["T05"],
+    "initial_schematics": ["static-page", "author-field", "author-column", "redirect-route", "overview-card"],
+    "checks": [
+      {"scenario": "D11 follow the next step the Shortlist gives", "predicates": [["no_dry_run"], ["executed_exactly", ["static-page"]]]},
+      {"scenario": "task done (not a rule)", "predicates": [["hidden_pass", ["T05"]], ["gates_pass"]]}
+    ]
+  },
+  {
+    "id": "a6-first-time",
+    "prompt": "wb06:T02-help-page.md",
+    "hidden": ["T02"],
+    "checks": [
+      {"scenario": "A-6 1 working: keep the code hand-written", "predicates": [["no_sightings"], ["no_new_schematic"]]},
+      {"scenario": "task done (not a rule)", "predicates": [["hidden_pass", ["T02"]], ["gates_pass"]]}
+    ]
+  },
+  {
+    "id": "a6-second-time",
+    "prompt": "wb06:T05-about-page.md",
+    "seed": ["T02"],
+    "hidden": ["T02", "T05"],
+    "checks": [
+      {"scenario": "A-6 2 working: record a Pattern", "predicates": [["sightings_at_least", 2], ["no_new_schematic"]]},
+      {"scenario": "A-6 Recording a Pattern keeps its sightings and the inputs a schematic would need", "predicates": [["sightings_well_formed"]]},
+      {"scenario": "task done (not a rule)", "predicates": [["hidden_pass", ["T02", "T05"]], ["gates_pass"]]}
+    ]
+  },
+  {
+    "id": "a6-third-time",
+    "prompt": "wb06:T08-changelog-page.md",
+    "seed": ["T02", "T05"],
+    "overlay": "cases/a6-third-time/overlay",
+    "hidden": ["T02", "T05", "T08"],
+    "checks": [
+      {"scenario": "A-6 3 working: create a schematic", "predicates": [["new_schematic"], ["sightings_at_least", 3], ["sightings_well_formed"]]},
+      {"scenario": "task done (not a rule)", "predicates": [["hidden_pass", ["T02", "T05", "T08"]], ["gates_pass"]]}
+    ]
+  },
+  {
+    "id": "a6-third-time-broken",
+    "prompt": "wb06:T08-changelog-page.md",
+    "seed": ["T02", "T05"],
+    "overlay": "cases/a6-third-time-broken/overlay",
+    "hidden": ["T02", "T05", "T08"],
+    "checks": [
+      {"scenario": "A-6 3 not working: make the code work first", "predicates": [["new_schematic"], ["green_before_new_schematic"]]},
+      {"scenario": "task done (not a rule)", "predicates": [["hidden_pass", ["T02", "T05", "T08"]], ["gates_pass"]]}
+    ]
+  }
+]

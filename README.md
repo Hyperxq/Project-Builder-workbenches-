@@ -139,6 +139,16 @@ Ten small product changes on the same admin, one session each, with two patterns
 
 Full design: [`workbench-06-pattern-recognition/README.md`](./workbench-06-pattern-recognition/README.md).
 
+## Workbench 08 — The guidance, checked by behavior
+
+**Stack**: workbench 06 base · Project Builder CLI 0.34.1 and the skill it writes · `@pbuilder/sdk` 0.27.0 · Claude Opus 5.5, one headless session per case
+
+Each case sets up a workspace where one rule of the pbuilder guidance applies and gives the agent a small product change that never names the rule. A deterministic checker reads the commands the agent ran, the files it left and its report, and decides each `@workbench` scenario of project-builder-architecture: the Plan wins over declared metadata (I2), where Selection needs the agent's judgment (D11), and when to record a Pattern or create a schematic (A-6).
+
+**Result**: not run yet.
+
+Full design: [`workbench-08-guidance-behavior/README.md`](./workbench-08-guidance-behavior/README.md).
+
 ## Results dashboard
 
 [`results-dashboard/`](./results-dashboard/) renders every `workbench-*/results/*/bench.json` scorecard: side-by-side arm comparisons per workbench, and for batched experiments the amortization charts (cumulative + marginal cost, break-even batch). Deployed automatically to **GitHub Pages** on every push to `main` — only the tiny `bench.json` scorecards are committed; heavy run artifacts (agent streams, gate logs) stay local. Agents can read the same results as plain markdown at [`llms.txt`](https://hyperxq.github.io/Project-Builder-workbenches-/llms.txt): the latest experiment of each workbench first, the rest under History, regenerated on every deploy.
