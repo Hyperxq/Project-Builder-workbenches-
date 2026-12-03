@@ -78,7 +78,10 @@ def validate_runs(tdir):
     return runs
 
 
-count, drift = 0, []
+count = 0
+# Each phase is a separate call, so rows of sequences outside this runs dir are kept.
+mine = {p.name for p in RUNS.iterdir() if p.is_dir()}
+drift = [row for row in read_json(OUT / "results-drift.json", []) if row.get("sequence") not in mine]
 for seq in sorted(p for p in RUNS.iterdir() if p.is_dir()):
     if not (seq / "complete").exists():
         continue

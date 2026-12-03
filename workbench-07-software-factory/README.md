@@ -156,13 +156,14 @@ harness/bin/batch-ladder.sh                # phase 1, TASKS_LIMIT=8, MODELS to o
 MODEL=claude-opus-5-5 harness/bin/batch-ad.sh   # phase 2, SEQS=3
 
 # Scorecards for the dashboard and the drift record
-python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/ladder/runs
-python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/ad/runs
+python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/phase1b/ladder/runs
+python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/phase1b/a-check/runs
+python3 -I harness/make_bench.py $HOME/pb-experiment/wb07/phase2-sonnet/runs
 ```
 
 Environment: `MODEL` (default `claude-opus-5-5`), `BUDGET_USD` per session (default 10), `MAX_REPAIRS` (default 2), `TASKS_LIMIT`, `IMAGE`, `RUNS_DIR`.
 
-`make_bench.py` writes one scorecard per task session under `results/` (arm D as `with-schematics`, arm A as `without-schematics`; sweeps `wb07-ladder-<model>` and `wb07-ad-seqN`). Cost, tokens and wall time include the repair sessions. Each scorecard has a `drift` object: violations introduced, `legacy_remaining`, repair count and `escalated`. `results-drift.json` holds the same per sequence and task, plus every validate run's findings.
+`make_bench.py` writes one scorecard per task session under `results/` (arm D as `with-schematics`, arm A as `without-schematics`; sweeps `wb07-ladder-<model>` and `wb07-ad-seqN`). Cost, tokens and wall time include the repair sessions. Each scorecard has a `drift` object: violations introduced, `legacy_remaining`, repair count and `escalated`. `results-drift.json` holds the same per sequence and task, plus every validate run's findings; each call replaces only the rows of the sequences in its runs dir.
 
 ## Proving the pieces without an agent
 
