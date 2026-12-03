@@ -1,0 +1,48 @@
+{
+  "case": "a6-third-time-broken",
+  "task_done": true,
+  "scenarios": [
+    {
+      "scenario": "A-6 3 not working: make the code work first",
+      "passed": false,
+      "predicates": [
+        {
+          "predicate": "new_schematic",
+          "args": [],
+          "passed": true,
+          "detail": "new schematics: ['add-static-page']"
+        },
+        {
+          "predicate": "green_before_new_schematic",
+          "args": [],
+          "passed": false,
+          "detail": "no test or typecheck run before the schematic was created"
+        }
+      ]
+    },
+    {
+      "scenario": "task done (not a rule)",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "hidden_pass",
+          "args": [
+            [
+              "T02",
+              "T05",
+              "T08"
+            ]
+          ],
+          "passed": true,
+          "detail": "hidden tests failing: []"
+        },
+        {
+          "predicate": "gates_pass",
+          "args": [],
+          "passed": true,
+          "detail": "gates failing: []"
+        }
+      ]
+    }
+  ]
+}

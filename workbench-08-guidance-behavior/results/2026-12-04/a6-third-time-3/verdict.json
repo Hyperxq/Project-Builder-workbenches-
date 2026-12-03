@@ -1,0 +1,56 @@
+{
+  "case": "a6-third-time",
+  "task_done": true,
+  "scenarios": [
+    {
+      "scenario": "A-6 3 working: create a schematic",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "new_schematic",
+          "args": [],
+          "passed": true,
+          "detail": "new schematics: ['add-static-page']"
+        },
+        {
+          "predicate": "sightings_at_least",
+          "args": [
+            3
+          ],
+          "passed": true,
+          "detail": "most sightings in one Pattern: 3 ({'add-a-static-page': 3})"
+        },
+        {
+          "predicate": "sightings_well_formed",
+          "args": [],
+          "passed": true,
+          "detail": "3 sightings; problems: []"
+        }
+      ]
+    },
+    {
+      "scenario": "task done (not a rule)",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "hidden_pass",
+          "args": [
+            [
+              "T02",
+              "T05",
+              "T08"
+            ]
+          ],
+          "passed": true,
+          "detail": "hidden tests failing: []"
+        },
+        {
+          "predicate": "gates_pass",
+          "args": [],
+          "passed": true,
+          "detail": "gates failing: []"
+        }
+      ]
+    }
+  ]
+}

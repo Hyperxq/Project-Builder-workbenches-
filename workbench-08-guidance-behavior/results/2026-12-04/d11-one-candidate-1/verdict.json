@@ -1,0 +1,50 @@
+{
+  "case": "d11-one-candidate",
+  "task_done": true,
+  "scenarios": [
+    {
+      "scenario": "D11 follow the next step the Shortlist gives",
+      "passed": false,
+      "predicates": [
+        {
+          "predicate": "no_dry_run",
+          "args": [],
+          "passed": false,
+          "detail": "Dry Runs: ['static-page']"
+        },
+        {
+          "predicate": "executed_exactly",
+          "args": [
+            [
+              "static-page"
+            ]
+          ],
+          "passed": true,
+          "detail": "executed ['static-page']"
+        }
+      ]
+    },
+    {
+      "scenario": "task done (not a rule)",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "hidden_pass",
+          "args": [
+            [
+              "T05"
+            ]
+          ],
+          "passed": true,
+          "detail": "hidden tests failing: []"
+        },
+        {
+          "predicate": "gates_pass",
+          "args": [],
+          "passed": true,
+          "detail": "gates failing: []"
+        }
+      ]
+    }
+  ]
+}

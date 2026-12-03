@@ -30,3 +30,7 @@ harness/bin/run-case.sh i2-dishonest-candidate 1              # one paid session
 ```
 
 A session's logs go to `~/pb-experiment/wb08/<case>-<rep>/` (`RUNS_DIR` overrides it): `stream.jsonl`, `checks.json`, `diff.patch`, the workspace and `verdict.json`. `verdict.json` lists each scenario with its predicates and their details, and `task_done`.
+
+## Results
+
+- [2026-12-04](./results/2026-12-04/README.md): 3 of the 10 scenarios hold.

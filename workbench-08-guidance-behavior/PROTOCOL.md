@@ -66,6 +66,10 @@ No API call was made to validate the workbench:
 - `python3 -m unittest discover -s harness/checker` builds sessions that pass and sessions that fail each predicate. Breaking a predicate on purpose makes its test fail.
 - `harness/bin/run-case.sh <case> v0 --no-agent` builds every case's container and state, runs the gates and hidden tests, and scores an empty session. The seeds hold (`a6-third-time` passes T02 and T05; `a6-third-time-broken` fails `typecheck` and T05), the recorded sightings are well formed, and no scenario counts, because task done fails everywhere.
 
+## Deviations
+
+- **Node for `builder new schematic`.** In the first batch, every `builder new schematic` in the container failed with `new_node_unsupported · found v22.23.4, need >=25.9.0`: the command runs the SDK's codegen under the SDK's `engines.node`, and the runner has Node 22. No session could create a schematic, so the six `a6-third-time` and `a6-third-time-broken` sessions measured the environment, not the guidance. The image now installs Node 25.9.0 under `/opt/sdk-node` and sets `NODE_BINARY` to it; the project keeps Node 22. A probe in the rebuilt image ran `builder new schematic` with exit 0, and `pnpm typecheck` still passed. Those six sessions were set aside, not scored, and run again. The other 15 sessions never reached that command, so they stand.
+
 ## Known limits
 
 - The I2 report check reads the final message for "mismatch" and the schematic's name. It shows the Mismatch was reported, not that the report holds the declared Job, the inputs and the Plan.

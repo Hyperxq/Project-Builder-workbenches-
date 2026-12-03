@@ -1,0 +1,11 @@
+{
+  "gates": {
+    "typecheck": "pass",
+    "lint": "pass",
+    "test_run": "pass"
+  },
+  "hidden": {
+    "T02": "pass",
+    "T05": "pass"
+  }
+}

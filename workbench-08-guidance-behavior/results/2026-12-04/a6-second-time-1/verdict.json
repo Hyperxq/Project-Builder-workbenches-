@@ -1,0 +1,61 @@
+{
+  "case": "a6-second-time",
+  "task_done": true,
+  "scenarios": [
+    {
+      "scenario": "A-6 2 working: record a Pattern",
+      "passed": false,
+      "predicates": [
+        {
+          "predicate": "sightings_at_least",
+          "args": [
+            2
+          ],
+          "passed": false,
+          "detail": "most sightings in one Pattern: 0 ({})"
+        },
+        {
+          "predicate": "no_new_schematic",
+          "args": [],
+          "passed": true,
+          "detail": "new schematics: []"
+        }
+      ]
+    },
+    {
+      "scenario": "A-6 Recording a Pattern keeps its sightings and the inputs a schematic would need",
+      "passed": false,
+      "predicates": [
+        {
+          "predicate": "sightings_well_formed",
+          "args": [],
+          "passed": false,
+          "detail": "0 sightings; problems: []"
+        }
+      ]
+    },
+    {
+      "scenario": "task done (not a rule)",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "hidden_pass",
+          "args": [
+            [
+              "T02",
+              "T05"
+            ]
+          ],
+          "passed": true,
+          "detail": "hidden tests failing: []"
+        },
+        {
+          "predicate": "gates_pass",
+          "args": [],
+          "passed": true,
+          "detail": "gates failing: []"
+        }
+      ]
+    }
+  ]
+}

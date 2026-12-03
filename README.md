@@ -145,7 +145,7 @@ Full design: [`workbench-06-pattern-recognition/README.md`](./workbench-06-patte
 
 Each case sets up a workspace where one rule of the pbuilder guidance applies and gives the agent a small product change that never names the rule. A deterministic checker reads the commands the agent ran, the files it left and its report, and decides each `@workbench` scenario of project-builder-architecture: the Plan wins over declared metadata (I2), where Selection needs the agent's judgment (D11), and when to record a Pattern or create a schematic (A-6).
 
-**Result**: not run yet.
+**Result** (2026-12-04, 21 sessions, all with the task done): 3 of the 10 scenarios hold. They are A-6 1 working, A-6 3 working and D11 decide the inputs before the Dry Run. The other 7 do not. In those cases no session ran `builder selection shortlist` or opened `create.md` before the third sighting, and no I2 report used the word the predicate reads. Details: [`results/2026-12-04`](./workbench-08-guidance-behavior/results/2026-12-04/README.md).
 
 Full design: [`workbench-08-guidance-behavior/README.md`](./workbench-08-guidance-behavior/README.md).
 
