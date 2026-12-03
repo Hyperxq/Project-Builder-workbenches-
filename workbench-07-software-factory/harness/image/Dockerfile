@@ -1,9 +1,9 @@
 # Build from the workbench directory:
-#   docker build -f harness/image/Dockerfile -t pb-wb07:0.29.0 .
-# The runner of workbench 06 experiment 4 (Claude Code 2.1.308, pbuilder CLI 0.29.0) plus a
+#   docker build -f harness/image/Dockerfile -t pb-wb07:0.36.0 .
+# The runner of workbench 06 experiment 4 (Claude Code 2.1.308) with pbuilder CLI 0.36.0, which has `builder mcp`, plus a
 # PostgreSQL server and the checker's tools, so a run needs no network for either.
 FROM claude-runner-runner-web:latest
-ARG PBUILDER_VERSION=0.29.0
+ARG PBUILDER_VERSION=0.36.0
 ARG TARGETARCH
 USER root
 RUN curl -fsSL "https://github.com/Project-Builder-Schematics/homebrew-tap/releases/download/v${PBUILDER_VERSION}/pbuilder_${PBUILDER_VERSION}_linux_${TARGETARCH}.tar.gz" \

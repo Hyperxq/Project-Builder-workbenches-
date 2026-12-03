@@ -4,7 +4,7 @@
 # a legacy module (parties) that breaks several rules; conventions-baseline.json makes the evaluation
 # ignore those findings and report only new ones.
 #
-#   BUILDER       builder CLI v0.29.0 or later (default: builder on PATH)
+#   BUILDER       builder CLI v0.36.0 or later (default: builder on PATH)
 #   DATABASE_URL  a Postgres server the API tests may create databases on
 #   KEEP          set to keep the scratch directory (it is always kept; this only silences the reminder)
 set -euo pipefail
