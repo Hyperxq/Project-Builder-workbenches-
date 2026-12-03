@@ -1,28 +1,28 @@
-import { base, matterParent, pageSuite, screen, setDate, shown, type, uuid } from './_support';
+import { base, matterParent, pageSuite, screen, setDate, shown, TASK, type, uuid } from './_support';
 
 const row = (i: number, matterId?: string) => ({
-  ...base(uuid(700 + i)),
+  ...base(uuid(600 + i)),
   matterId,
-  minutes: 30,
-  description: `Draft ${i}`,
-  workedOn: '2026-03-07',
+  title: `Deadline ${i}`,
+  dueDate: '2026-03-07',
+  priority: 'normal',
 });
 
 pageSuite({
-  nav: 'Time entries',
-  heading: 'Time entries',
-  path: '/api/time-entries',
+  nav: 'Deadlines',
+  heading: 'Deadlines',
+  path: '/api/deadlines',
   parent: matterParent,
-  error: 'Could not load time entries.',
+  error: 'Could not load deadlines.',
   row,
-  show: (r) => screen.findByText(`${r.description} - ${r.minutes} min on ${shown(r.workedOn)}`),
-  labels: ['Minutes', 'Description', 'Worked on'],
-  submit: 'Add time entry',
+  show: (r) =>
+    screen.findByText(`${r.title} - due ${shown(r.dueDate)}${TASK >= 15 ? ` - ${r.priority} priority` : ''}`),
+  labels: ['Title', 'Due date'],
+  submit: 'Add deadline',
   fields: async () => {
-    await type('Minutes', '45');
-    await type('Description', 'Draft motion');
-    setDate('Worked on', '2026-03-07');
+    await type('Title', 'File reply');
+    setDate('Due date', '2026-03-07');
   },
-  post: (matterId) => ({ matterId, minutes: 45, description: 'Draft motion', workedOn: '2026-03-07' }),
+  post: (matterId) => ({ matterId, title: 'File reply', dueDate: '2026-03-07' }),
   created: (matterId) => row(99, matterId),
 });

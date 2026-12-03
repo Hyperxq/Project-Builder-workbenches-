@@ -2,55 +2,49 @@ import { crudSuite, describe, expect, idsOf, it, makeWorld, newMatter } from './
 
 crudSuite({
   task: 'T07',
-  name: 'time entries',
-  entity: 'TimeEntry',
-  path: '/api/time-entries',
+  name: 'deadlines',
+  entity: 'Deadline',
+  path: '/api/deadlines',
   parent: { key: 'matterId', entity: 'Matter', kind: 'matter' },
-  make: (i) => ({ minutes: 10 * i, description: `Work item ${i}`, workedOn: `2026-03-0${i}` }),
+  make: (i) => ({ title: `Deadline ${i}`, dueDate: `2026-03-0${i}` }),
   invalidCreate: [
-    { minutes: 0 },
-    { minutes: 1441 },
-    { minutes: 1.5 },
-    { minutes: '30' },
-    { minutes: -5 },
-    { minutes: undefined },
-    { description: '' },
-    { description: '   ' },
-    { description: undefined },
-    { description: 'x'.repeat(501) },
-    { workedOn: undefined },
-    { workedOn: '2026-13-40' },
-    { workedOn: '3/7/2026' },
+    { title: '' },
+    { title: '   ' },
+    { title: undefined },
+    { title: 'x'.repeat(201) },
+    { dueDate: undefined },
+    { dueDate: '2026-13-40' },
+    { dueDate: '2026-02-30' },
+    { dueDate: '03/07/2026' },
+    { dueDate: 'tomorrow' },
+    { dueDate: '' },
   ],
-  patch: { minutes: 90, description: 'Revised work', workedOn: '2026-04-02' },
-  invalidPatch: [{}, { minutes: 0 }, { minutes: 1.5 }, { description: '' }, { workedOn: 'x' }],
+  patch: { title: 'Renamed deadline', dueDate: '2026-04-02' },
+  invalidPatch: [{}, { title: '' }, { dueDate: '2026-13-40' }],
 });
 
-describe('T07 time entries details', () => {
-  it('accepts the minute limits and the 500 character description', async () => {
+describe('T07 deadlines details', () => {
+  it('lists the earliest dueDate first, ties by creation', async () => {
     const w = await makeWorld();
     const matter = await newMatter(w.admin);
-    const base = { matterId: matter.id, workedOn: '2026-03-07' };
-    for (const minutes of [1, 1440]) {
-      const res = await w.member.post('/api/time-entries', { ...base, minutes, description: 'edge' });
-      expect(res.status, JSON.stringify(res.body)).toBe(201);
-      expect(res.body.minutes).toBe(minutes);
-    }
-    const long = await w.member.post('/api/time-entries', { ...base, minutes: 5, description: 'x'.repeat(500) });
-    expect(long.status).toBe(201);
+    const mk = async (title: string, dueDate: string) =>
+      (await w.member.post('/api/deadlines', { matterId: matter.id, title, dueDate })).body.id as string;
+    const late = await mk('late', '2026-05-01');
+    const tieFirst = await mk('tie first', '2026-03-07');
+    const tieSecond = await mk('tie second', '2026-03-07');
+    const early = await mk('early', '2026-01-15');
+    const res = await w.viewer.get(`/api/deadlines?matterId=${matter.id}&pageSize=100`);
+    expect(idsOf(res)).toEqual([early, tieFirst, tieSecond, late]);
+    expect(res.body.items.map((d: any) => d.dueDate)).toEqual(['2026-01-15', '2026-03-07', '2026-03-07', '2026-05-01']);
   });
 
-  it('lists the latest workedOn first, ties with the last created first', async () => {
+  it('returns dueDate as YYYY-MM-DD and the documented fields', async () => {
     const w = await makeWorld();
     const matter = await newMatter(w.admin);
-    const mk = async (workedOn: string) =>
-      (await w.member.post('/api/time-entries', { matterId: matter.id, minutes: 10, description: workedOn, workedOn })).body.id as string;
-    const mid = await mk('2026-03-01');
-    const tieFirst = await mk('2026-03-05');
-    const tieLast = await mk('2026-03-05');
-    const old = await mk('2026-02-20');
-    const res = await w.viewer.get(`/api/time-entries?matterId=${matter.id}&pageSize=100`);
-    expect(idsOf(res)).toEqual([tieLast, tieFirst, mid, old]);
-    expect(res.body.items[0]).toMatchObject({ workedOn: '2026-03-05', matterId: matter.id });
+    const res = await w.member.post('/api/deadlines', { matterId: matter.id, title: 'File reply', dueDate: '2026-12-31' });
+    expect(res.body.dueDate).toBe('2026-12-31');
+    expect(Object.keys(res.body)).toEqual(expect.arrayContaining(['id', 'matterId', 'title', 'dueDate', 'createdAt', 'updatedAt']));
+    const patched = await w.member.patch(`/api/deadlines/${res.body.id}`, { dueDate: '2026-01-01' });
+    expect(patched.body.dueDate).toBe('2026-01-01');
   });
 });

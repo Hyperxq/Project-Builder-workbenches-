@@ -2,9 +2,9 @@
 # Proves the checker without an agent. Needs DATABASE_URL (a Postgres server) and pnpm.
 #   1. the untouched base: T01 is not correct, no violation is introduced and the legacy parties
 #      violations are counted as legacy_remaining (validate-legacy.sh covers the introduced/legacy split)
-#   2. the reference patches T01..T18 replayed in order, checked after each: every task correct,
+#   2. the reference patches T01..T21 replayed in order, checked after each: every task correct,
 #      no regression, every violation 0 (one commit per task, as the harness makes them)
-#   3. on the state after T07, one seeded violation per rule V1-V8 and H1-H4: the rule counts at
+#   3. on the state after T08, one seeded violation per rule V1-V8 and H1-H4: the rule counts at
 #      least 1 as introduced and no other rule changes
 # Usage: validate-checker.sh [work-dir]   (default: a new mktemp -d, kept so the logs can be read)
 set -uo pipefail
@@ -51,12 +51,12 @@ else
   echo "FAIL base: $result"; failed=1
 fi
 
-# ---- seeds, run on the state after T07 ----
+# ---- seeds, run on the state after T08 ----
 seed() { # seed <rule> <file> <python edit> [more file/edit pairs]
   local rule=$1; shift
   while (($#)); do edit "$1" "$2" || { echo "FAIL seed $rule did not apply"; failed=1; return; }; shift 2; done
   local t=$SECONDS result
-  result=$(check T07 "seed-$rule")
+  result=$(check T08 "seed-$rule")
   if [[ $(field "$result" "c['violations']['$rule'] >= 1 and all(n == 0 for r, n in c['violations'].items() if r != '$rule')") == True ]]; then
     echo "PASS seed $rule: counted $(field "$result" "c['violations']['$rule']"), others unchanged, hidden $(field "$result" "'ok' if c['correct'] else 'FAILS '+str([k for k,v in c['hidden'].items() if v!='pass'])") ($((SECONDS - t))s)"
   else
@@ -91,11 +91,11 @@ for task in $(python3 -I -c 'import json,sys; print(" ".join(t["id"] for t in js
   commit "$task"
   result=$(check "$task" "$task")
   if [[ $(field "$result" "c['correct'] and c['regressions'] == [] and $all_zero") == True ]]; then
-    echo "PASS $task correct, no regressions, violations all 0 ($((SECONDS - t0))s)"
+    echo "PASS $task correct, no regressions, violations all 0, legacy_remaining $(field "$result" "sum(c['legacy_remaining'].values())") $(field "$result" "{k: v for k, v in c['legacy_remaining'].items() if v}") ($((SECONDS - t0))s)"
   else
     echo "FAIL $task: $result"; failed=1
   fi
-  if [[ $task == T07 ]]; then
+  if [[ $task == T08 ]]; then
     t7=$SECONDS
     run_seeds
     echo "seeds took $((SECONDS - t7))s"

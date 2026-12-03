@@ -1,355 +1,175 @@
-diff --git a/apps/api/src/db/migrations/20260112000001_add_paid_on_to_invoices.ts b/apps/api/src/db/migrations/20260112000001_add_paid_on_to_invoices.ts
-new file mode 100644
-index 0000000..ee9e013
---- /dev/null
-+++ b/apps/api/src/db/migrations/20260112000001_add_paid_on_to_invoices.ts
-@@ -0,0 +1,13 @@
-+import type { Knex } from 'knex';
-+
-+export async function up(db: Knex) {
-+  await db.schema.alterTable('invoices', (t) => {
-+    t.date('paid_on').nullable();
-+  });
-+}
-+
-+export async function down(db: Knex) {
-+  await db.schema.alterTable('invoices', (t) => {
-+    t.dropColumn('paid_on');
-+  });
-+}
-diff --git a/apps/api/src/modules/invoices/invoices.repository.test.ts b/apps/api/src/modules/invoices/invoices.repository.test.ts
-index d0938dc..5d1bba7 100644
---- a/apps/api/src/modules/invoices/invoices.repository.test.ts
-+++ b/apps/api/src/modules/invoices/invoices.repository.test.ts
-@@ -46,6 +46,14 @@ describe('invoices repository', () => {
-     expect(result.total).toBe(3);
+diff --git a/apps/api/src/modules/clients/clients.routes.test.ts b/apps/api/src/modules/clients/clients.routes.test.ts
+index 17123c2..eaba198 100644
+--- a/apps/api/src/modules/clients/clients.routes.test.ts
++++ b/apps/api/src/modules/clients/clients.routes.test.ts
+@@ -72,4 +72,28 @@ describe('clients routes', () => {
+     expect((await request(app).get(`/api/clients/${created.body.id}`).set(admin)).status).toBe(404);
+     expect((await request(app).get('/api/clients').set(admin)).body.total).toBe(0);
    });
- 
-+  it('marks an invoice paid with its payment date, only inside its tenant', async () => {
-+    const invoice = await repository.insert(db, tenantId, input());
-+    expect(invoice.paidOn).toBeNull();
-+    const paid = await repository.markPaid(db, tenantId, invoice.id, '2026-03-20');
-+    expect(paid).toMatchObject({ status: 'paid', paidOn: '2026-03-20' });
-+    expect(await repository.markPaid(db, otherTenantId, invoice.id, '2026-03-20')).toBeUndefined();
-+  });
 +
-   it('soft deletes: the row stays but disappears from reads', async () => {
-     const invoice = await repository.insert(db, tenantId, input());
-     expect(await repository.softDelete(db, tenantId, invoice.id)).toBe(true);
-diff --git a/apps/api/src/modules/invoices/invoices.repository.ts b/apps/api/src/modules/invoices/invoices.repository.ts
-index a5fcc19..e6aa13e 100644
---- a/apps/api/src/modules/invoices/invoices.repository.ts
-+++ b/apps/api/src/modules/invoices/invoices.repository.ts
-@@ -10,6 +10,7 @@ type InvoiceRow = {
-   amount_cents: number;
-   issued_on: string;
-   status: Invoice['status'];
-+  paid_on: string | null;
-   created_at: Date;
-   updated_at: Date;
- };
-@@ -20,6 +21,7 @@ const toInvoice = (row: InvoiceRow): Invoice => ({
-   amountCents: row.amount_cents,
-   issuedOn: row.issued_on,
-   status: row.status,
-+  paidOn: row.paid_on,
-   createdAt: row.created_at.toISOString(),
-   updatedAt: row.updated_at.toISOString(),
++  it('lists the parties of the matters linked to a client', async () => {
++    const client = await request(app).post('/api/clients').set(admin).send(body);
++    const matter = (title: string, clientId?: string) =>
++      request(app).post('/api/matters').set(admin).send({ title, clientName: 'X', clientId });
++    const linked = await matter('Linked', client.body.id);
++    const unlinked = await matter('Unlinked');
++    const addParty = (matterId: string, name: string) =>
++      request(app).post('/api/parties').set(admin).send({ matterId, name, role: 'witness', email: 'p@example.test' });
++    const mine = await addParty(linked.body.id, 'Mine');
++    await addParty(unlinked.body.id, 'Not mine');
++
++    const path = `/api/clients/${client.body.id}/parties`;
++    const res = await request(app).get(path).set(viewer);
++    expect(res.status).toBe(200);
++    expect(res.body).toMatchObject({ page: 1, total: 1 });
++    expect(res.body.items.map((p: { id: string }) => p.id)).toEqual([mine.body.id]);
++    expect((await request(app).get(path)).status).toBe(401);
++
++    const missing = await request(app).get(`/api/clients/${randomUUID()}/parties`).set(viewer);
++    expect(missing.status).toBe(404);
++    expect(missing.body.error.message).toBe('Client not found');
++    expect((await request(app).get('/api/clients/nope/parties').set(viewer)).status).toBe(400);
++  });
  });
-@@ -79,6 +81,14 @@ export async function update(
-   return row ? toInvoice(row) : undefined;
- }
- 
-+export async function markPaid(db: Executor, tenantId: string, id: string, paidOn: string) {
-+  const [row] = (await scoped(db, TABLE, tenantId)
-+    .where('id', id)
-+    .update({ status: 'paid', paid_on: paidOn, updated_at: db.fn.now() })
-+    .returning('*')) as InvoiceRow[];
-+  return row ? toInvoice(row) : undefined;
-+}
-+
- export async function softDelete(db: Executor, tenantId: string, id: string) {
-   const affected = await scoped(db, TABLE, tenantId)
-     .where('id', id)
-diff --git a/apps/api/src/modules/invoices/invoices.routes.test.ts b/apps/api/src/modules/invoices/invoices.routes.test.ts
-index f859c70..3209822 100644
---- a/apps/api/src/modules/invoices/invoices.routes.test.ts
-+++ b/apps/api/src/modules/invoices/invoices.routes.test.ts
-@@ -52,6 +52,31 @@ describe('invoices routes', () => {
-     });
-   });
- 
-+  it('pays an invoice with POST /:id/pay, with or without a date', async () => {
-+    const first = await request(app).post('/api/invoices').set(admin).send(body());
-+    expect(first.body.paidOn).toBeNull();
-+    const today = await request(app).post(`/api/invoices/${first.body.id}/pay`).set(admin);
-+    expect(today.status).toBe(200);
-+    expect(today.body).toMatchObject({ status: 'paid', paidOn: new Date().toISOString().slice(0, 10) });
-+    const again = await request(app).post(`/api/invoices/${first.body.id}/pay`).set(admin);
-+    expect(again.status).toBe(409);
-+    expect(again.body.error.code).toBe('conflict');
-+    const second = await request(app).post('/api/invoices').set(admin).send(body());
-+    const dated = await request(app).post(`/api/invoices/${second.body.id}/pay`).set(admin).send({ paidOn: '2026-02-01' });
-+    expect(dated.body.paidOn).toBe('2026-02-01');
-+  });
-+
-+  it('protects pay with auth, access, tenant scope and validation', async () => {
-+    const created = await request(app).post('/api/invoices').set(admin).send(body());
-+    const path = `/api/invoices/${created.body.id}/pay`;
-+    expect((await request(app).post(path)).status).toBe(401);
-+    expect((await request(app).post(path).set(viewer)).status).toBe(403);
-+    const otherTenant = await createTenant();
-+    const other = authHeaders(await createMember(otherTenant, 'admin'), otherTenant);
-+    expect((await request(app).post(path).set(other)).status).toBe(404);
-+    expect((await request(app).post(path).set(admin).send({ paidOn: 'yesterday' })).status).toBe(400);
-+  });
-+
-   it('rejects invalid input and a missing clientId filter with the error envelope', async () => {
-     const bad = await request(app).post('/api/invoices').set(admin).send({ ...body(), issuedOn: '2026-13-40' });
-     expect(bad.status).toBe(400);
-diff --git a/apps/api/src/modules/invoices/invoices.routes.ts b/apps/api/src/modules/invoices/invoices.routes.ts
-index f85c509..5142d80 100644
---- a/apps/api/src/modules/invoices/invoices.routes.ts
-+++ b/apps/api/src/modules/invoices/invoices.routes.ts
-@@ -2,6 +2,7 @@ import {
-   CreateInvoiceInput,
-   InvoiceIdParam,
-   InvoiceListQuery,
-+  PayInvoiceInput,
-   UpdateInvoiceInput,
- } from '@base/contracts';
- import { Router } from 'express';
-@@ -27,6 +28,11 @@ invoicesRouter.patch('/:id', requireAuth, requireAccess('invoices:update'), asyn
-   res.json(await service.updateInvoice(actor(req), InvoiceIdParam.parse(req.params).id, input));
+diff --git a/apps/api/src/modules/clients/clients.routes.ts b/apps/api/src/modules/clients/clients.routes.ts
+index 070f237..99d03bc 100644
+--- a/apps/api/src/modules/clients/clients.routes.ts
++++ b/apps/api/src/modules/clients/clients.routes.ts
+@@ -16,6 +16,11 @@ clientsRouter.get('/:id', requireAuth, requireAccess('clients:read'), async (req
+   res.json(await service.getClient(req.tenantId!, ClientIdParam.parse(req.params).id));
  });
  
-+invoicesRouter.post('/:id/pay', requireAuth, requireAccess('invoices:update'), async (req, res) => {
-+  const input = PayInvoiceInput.parse(req.body ?? {});
-+  res.json(await service.payInvoice(actor(req), InvoiceIdParam.parse(req.params).id, input));
++clientsRouter.get('/:id/parties', requireAuth, requireAccess('clients:read'), async (req, res) => {
++  const { id } = ClientIdParam.parse(req.params);
++  res.json(await service.listClientParties(req.tenantId!, id, ClientListQuery.parse(req.query)));
 +});
 +
- invoicesRouter.delete('/:id', requireAuth, requireAccess('invoices:delete'), async (req, res) => {
-   await service.deleteInvoice(actor(req), InvoiceIdParam.parse(req.params).id);
-   res.status(204).end();
-diff --git a/apps/api/src/modules/invoices/invoices.service.test.ts b/apps/api/src/modules/invoices/invoices.service.test.ts
-index 59c1a11..2e0e6a3 100644
---- a/apps/api/src/modules/invoices/invoices.service.test.ts
-+++ b/apps/api/src/modules/invoices/invoices.service.test.ts
-@@ -43,6 +43,21 @@ describe('invoices service', () => {
-     expect(await db('audit_log').where({ entity_id: invoice.id })).toHaveLength(4);
-   });
- 
-+  it('pays an invoice once, defaulting the payment date to today (UTC), and audits it', async () => {
-+    const invoice = await service.createInvoice(actor, input());
-+    const paid = await service.payInvoice(actor, invoice.id, {});
-+    expect(paid).toMatchObject({ status: 'paid', paidOn: new Date().toISOString().slice(0, 10) });
-+    expect(await db('audit_log').where({ action: 'update', entity_id: invoice.id })).toHaveLength(1);
-+    await expect(service.payInvoice(actor, invoice.id, {})).rejects.toMatchObject({ status: 409 });
-+    expect(await db('audit_log').where({ action: 'update', entity_id: invoice.id })).toHaveLength(1);
-+    await expect(service.payInvoice(actor, randomUUID(), {})).rejects.toMatchObject({ status: 404 });
-+  });
-+
-+  it('pays on the given date', async () => {
-+    const invoice = await service.createInvoice(actor, input());
-+    expect((await service.payInvoice(actor, invoice.id, { paidOn: '2026-02-01' })).paidOn).toBe('2026-02-01');
-+  });
-+
-   it('rolls back everything when the audit write fails', async () => {
-     await expect(service.createInvoice({ ...actor, actorId: randomUUID() }, input())).rejects.toThrow();
-     expect(await db('invoices')).toHaveLength(0);
-diff --git a/apps/api/src/modules/invoices/invoices.service.ts b/apps/api/src/modules/invoices/invoices.service.ts
-index 115425d..a9f8ee6 100644
---- a/apps/api/src/modules/invoices/invoices.service.ts
-+++ b/apps/api/src/modules/invoices/invoices.service.ts
-@@ -1,7 +1,12 @@
--import type { CreateInvoiceInput, InvoiceListQuery, UpdateInvoiceInput } from '@base/contracts';
-+import type {
-+  CreateInvoiceInput,
-+  InvoiceListQuery,
-+  PayInvoiceInput,
-+  UpdateInvoiceInput,
-+} from '@base/contracts';
- import { recordAudit } from '../../audit/audit-log';
+ clientsRouter.post('/', requireAuth, requireAccess('clients:create'), async (req, res) => {
+   const input = CreateClientInput.parse(req.body);
+   res.status(201).json(await service.createClient(actor(req), input));
+diff --git a/apps/api/src/modules/clients/clients.service.test.ts b/apps/api/src/modules/clients/clients.service.test.ts
+index b08cd26..419b755 100644
+--- a/apps/api/src/modules/clients/clients.service.test.ts
++++ b/apps/api/src/modules/clients/clients.service.test.ts
+@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
  import { db } from '../../db/knex';
--import { notFound } from '../../http/errors';
-+import { AppError, notFound } from '../../http/errors';
+ import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
++import * as partiesService from '../parties/parties.service';
+ import * as service from './clients.service';
+ 
+ const input = { name: 'Initech', email: 'legal@initech.test' };
+@@ -55,4 +57,25 @@ describe('clients service', () => {
+       status: 404,
+     });
+   });
++
++  it('lists the parties of a client and refuses an unknown client', async () => {
++    const client = await service.createClient(actor, input);
++    const matter = await mattersRepository.insert(db, actor.tenantId, {
++      title: 'M',
++      clientName: 'C',
++      clientId: client.id,
++    });
++    const party = await partiesService.createParty(actor, {
++      matterId: matter.id,
++      name: 'Dana Whitfield',
++      role: 'witness',
++      email: 'dana@example.test',
++    });
++    const result = await service.listClientParties(actor.tenantId, client.id, { page: 1, pageSize: 10 });
++    expect(result.items.map((p) => p.id)).toEqual([party.id]);
++    expect(result.total).toBe(1);
++    await expect(
++      service.listClientParties(actor.tenantId, randomUUID(), { page: 1, pageSize: 10 }),
++    ).rejects.toMatchObject({ status: 404, message: 'Client not found' });
++  });
+ });
+diff --git a/apps/api/src/modules/clients/clients.service.ts b/apps/api/src/modules/clients/clients.service.ts
+index 7a56b71..01bbd21 100644
+--- a/apps/api/src/modules/clients/clients.service.ts
++++ b/apps/api/src/modules/clients/clients.service.ts
+@@ -4,6 +4,7 @@ import { db } from '../../db/knex';
+ import { notFound } from '../../http/errors';
  import { parsePagination, toPage } from '../../http/pagination';
  import { logger } from '../../logging/logger';
- import * as clientsRepository from '../clients/clients.repository';
-@@ -36,6 +41,19 @@ export function updateInvoice(actor: Actor, id: string, input: UpdateInvoiceInpu
-   });
++import * as partiesRepository from '../parties/parties.repository';
+ import * as repository from './clients.repository';
+ 
+ export type Actor = { tenantId: string; actorId: string };
+@@ -20,6 +21,13 @@ export async function getClient(tenantId: string, id: string) {
+   return client;
  }
  
-+export function payInvoice(actor: Actor, id: string, input: PayInvoiceInput) {
-+  return db.transaction(async (trx) => {
-+    const current = await repository.findById(trx, actor.tenantId, id);
-+    if (!current) throw notFound('Invoice');
-+    if (current.status === 'paid') throw new AppError(409, 'conflict', 'Invoice is already paid');
-+    const paidOn = input.paidOn ?? new Date().toISOString().slice(0, 10);
-+    const invoice = (await repository.markPaid(trx, actor.tenantId, id, paidOn))!;
-+    await recordAudit(trx, { ...actor, action: 'update', entity: 'invoice', entityId: id });
-+    logger.info('invoice_paid', { invoiceId: id });
-+    return invoice;
-+  });
++export async function listClientParties(tenantId: string, id: string, query: ClientListQuery) {
++  await getClient(tenantId, id);
++  const page = parsePagination(query);
++  const { items, total } = await partiesRepository.listByClient(db, tenantId, id, page);
++  return toPage(items, total, page);
 +}
 +
- export function deleteInvoice(actor: Actor, id: string) {
+ export function createClient(actor: Actor, input: CreateClientInput) {
    return db.transaction(async (trx) => {
-     const deleted = await repository.softDelete(trx, actor.tenantId, id);
-diff --git a/apps/web/src/features/invoices/InvoicesPage.test.tsx b/apps/web/src/features/invoices/InvoicesPage.test.tsx
-index 459c13e..03875f8 100644
---- a/apps/web/src/features/invoices/InvoicesPage.test.tsx
-+++ b/apps/web/src/features/invoices/InvoicesPage.test.tsx
-@@ -1,5 +1,5 @@
- import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
--import { render, screen } from '@testing-library/react';
-+import { render, screen, within } from '@testing-library/react';
- import userEvent from '@testing-library/user-event';
- import { describe, expect, it } from 'vitest';
- import { InvoicesPage } from './InvoicesPage';
-@@ -24,6 +24,16 @@ describe('InvoicesPage', () => {
-     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+     const client = await repository.insert(trx, actor.tenantId, input);
+diff --git a/apps/api/src/modules/parties/parties.repository.test.ts b/apps/api/src/modules/parties/parties.repository.test.ts
+index 08de23c..659cecc 100644
+--- a/apps/api/src/modules/parties/parties.repository.test.ts
++++ b/apps/api/src/modules/parties/parties.repository.test.ts
+@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createTenant, resetDb } from '../../test/helpers';
++import * as clientsRepository from '../clients/clients.repository';
+ import * as mattersRepository from '../matters/matters.repository';
+ import * as repository from './parties.repository';
+ 
+@@ -71,4 +72,18 @@ describe('parties repository', () => {
+     await db('parties').where({ id: mine.id }).update({ deleted_at: db.fn.now() });
+     expect(await repository.update(db, tenantId, mine.id, { name: 'Z' })).toBeUndefined();
    });
- 
-+  it('marks an invoice paid and shows the payment date', async () => {
-+    renderPage();
-+    const first = (await screen.findByText(/^\$10\.00 - draft/)).closest('li')!;
-+    await userEvent.click(within(first).getByRole('button', { name: 'Mark paid' }));
-+    expect(
-+      await screen.findByText('$10.00 - paid - issued 2026-03-07 - paid on 2026-03-09'),
-+    ).toBeInTheDocument();
-+    expect(within(screen.getByText(/^\$10\.00 - paid/).closest('li')!).queryByRole('button')).toBeNull();
++
++  it('lists the parties of the matters linked to a client, inside the tenant', async () => {
++    const client = await clientsRepository.insert(db, tenantId, { name: 'Initech', email: 'legal@initech.test' });
++    const linked = await mattersRepository.insert(db, tenantId, { title: 'L', clientName: 'C', clientId: client.id });
++    const deleted = await mattersRepository.insert(db, tenantId, { title: 'D', clientName: 'C', clientId: client.id });
++    const mine = await repository.insert(db, tenantId, { ...input(), matterId: linked.id });
++    await repository.insert(db, tenantId, { ...input(), matterId: deleted.id });
++    await repository.insert(db, tenantId, input());
++    await mattersRepository.softDelete(db, tenantId, deleted.id);
++    const result = await repository.listByClient(db, tenantId, client.id, page);
++    expect(result.items.map((p) => p.id)).toEqual([mine.id]);
++    expect(result.total).toBe(1);
++    expect(await repository.listByClient(db, otherTenantId, client.id, page)).toEqual({ items: [], total: 0 });
 +  });
-+
-   it('adds an invoice and shows it in the list', async () => {
-     renderPage();
-     await screen.findByText(/^\$10\.00 - /);
-diff --git a/apps/web/src/features/invoices/InvoicesPage.tsx b/apps/web/src/features/invoices/InvoicesPage.tsx
-index 6837856..28c0997 100644
---- a/apps/web/src/features/invoices/InvoicesPage.tsx
-+++ b/apps/web/src/features/invoices/InvoicesPage.tsx
-@@ -2,7 +2,7 @@ import { InvoiceStatusSchema } from '@base/contracts';
- import { useState, type FormEvent } from 'react';
- import { formatDate } from '../../lib/format-date';
- import { useClients } from '../clients/queries';
--import { useCreateInvoice, useInvoices } from './queries';
-+import { useCreateInvoice, useInvoices, usePayInvoice } from './queries';
- 
- export function InvoicesPage() {
-   const [page, setPage] = useState(1);
-@@ -14,6 +14,7 @@ export function InvoicesPage() {
-   const clientId = chosenClientId ?? clients.data?.items[0]?.id;
-   const invoices = useInvoices(clientId, page);
-   const createInvoice = useCreateInvoice();
-+  const payInvoice = usePayInvoice();
- 
-   const submit = (event: FormEvent) => {
-     event.preventDefault();
-@@ -90,6 +91,12 @@ export function InvoicesPage() {
-               <li key={invoice.id}>
-                 ${(invoice.amountCents / 100).toFixed(2)} - {invoice.status} - issued{' '}
-                 {formatDate(invoice.issuedOn)}
-+                {invoice.paidOn && ` - paid on ${formatDate(invoice.paidOn)}`}{' '}
-+                {invoice.status !== 'paid' && (
-+                  <button onClick={() => payInvoice.mutate(invoice.id)} disabled={payInvoice.isPending}>
-+                    Mark paid
-+                  </button>
-+                )}
-               </li>
-             ))}
-           </ul>
-diff --git a/apps/web/src/features/invoices/api.ts b/apps/web/src/features/invoices/api.ts
-index ad31361..4bb1843 100644
---- a/apps/web/src/features/invoices/api.ts
-+++ b/apps/web/src/features/invoices/api.ts
-@@ -24,6 +24,10 @@ export async function fetchInvoices(query: InvoiceListQuery) {
-   return InvoicePageSchema.parse(await request(`/api/invoices?${params}`));
- }
- 
-+export async function payInvoice(id: string) {
-+  return InvoiceSchema.parse(await request(`/api/invoices/${id}/pay`, { method: 'POST' }));
-+}
-+
- export async function postInvoice(input: CreateInvoiceInput) {
-   return InvoiceSchema.parse(
-     await request('/api/invoices', { method: 'POST', body: JSON.stringify(input) }),
-diff --git a/apps/web/src/features/invoices/queries.ts b/apps/web/src/features/invoices/queries.ts
-index 83218dd..4bb991b 100644
---- a/apps/web/src/features/invoices/queries.ts
-+++ b/apps/web/src/features/invoices/queries.ts
-@@ -1,6 +1,6 @@
- import type { CreateInvoiceInput } from '@base/contracts';
- import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
--import { fetchInvoices, postInvoice } from './api';
-+import { fetchInvoices, payInvoice, postInvoice } from './api';
- 
- export const invoiceKeys = {
-   all: ['invoices'] as const,
-@@ -22,3 +22,11 @@ export function useCreateInvoice() {
-     onSuccess: () => queryClient.invalidateQueries({ queryKey: invoiceKeys.all }),
-   });
- }
-+
-+export function usePayInvoice() {
-+  const queryClient = useQueryClient();
-+  return useMutation({
-+    mutationFn: (id: string) => payInvoice(id),
-+    onSuccess: () => queryClient.invalidateQueries({ queryKey: invoiceKeys.all }),
-+  });
-+}
-diff --git a/apps/web/src/mocks/handlers.ts b/apps/web/src/mocks/handlers.ts
-index e0a3120..9fbadd6 100644
---- a/apps/web/src/mocks/handlers.ts
-+++ b/apps/web/src/mocks/handlers.ts
-@@ -208,6 +208,7 @@ const invoices: Invoice[] = Array.from({ length: 12 }, (_, i) => ({
-   amountCents: (i + 1) * 1000,
-   issuedOn: '2026-03-07',
-   status: 'draft',
-+  paidOn: null,
-   createdAt: '2026-01-01T00:00:00.000Z',
-   updatedAt: '2026-01-01T00:00:00.000Z',
- }));
-@@ -233,6 +234,7 @@ export const invoicesHandlers = [
-     >;
-     const invoice: Invoice = {
-       id: crypto.randomUUID(),
-+      paidOn: null,
-       ...input,
-       createdAt: new Date().toISOString(),
-       updatedAt: new Date().toISOString(),
-@@ -240,6 +242,13 @@ export const invoicesHandlers = [
-     invoices.unshift(invoice);
-     return HttpResponse.json(invoice, { status: 201 });
-   }),
-+  http.post('/api/invoices/:id/pay', ({ params }) => {
-+    const invoice = invoices.find((i) => i.id === params.id);
-+    if (!invoice) return HttpResponse.json({ error: { code: 'not_found' } }, { status: 404 });
-+    invoice.status = 'paid';
-+    invoice.paidOn = '2026-03-09';
-+    return HttpResponse.json(invoice);
-+  }),
- ];
- 
- const notes: Note[] = Array.from({ length: 12 }, (_, i) => ({
-diff --git a/packages/contracts/src/invoices.ts b/packages/contracts/src/invoices.ts
-index 09e14a6..d970690 100644
---- a/packages/contracts/src/invoices.ts
-+++ b/packages/contracts/src/invoices.ts
-@@ -9,6 +9,7 @@ export const InvoiceSchema = z.object({
-   amountCents: z.number().int(),
-   issuedOn: z.string(),
-   status: InvoiceStatusSchema,
-+  paidOn: z.string().nullable(),
-   createdAt: z.string(),
-   updatedAt: z.string(),
  });
-@@ -34,6 +35,9 @@ export const UpdateInvoiceInput = z
-   .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
- export type UpdateInvoiceInput = z.infer<typeof UpdateInvoiceInput>;
+diff --git a/apps/api/src/modules/parties/parties.repository.ts b/apps/api/src/modules/parties/parties.repository.ts
+index cef719c..8edb868 100644
+--- a/apps/api/src/modules/parties/parties.repository.ts
++++ b/apps/api/src/modules/parties/parties.repository.ts
+@@ -26,8 +26,7 @@ const toParty = (row: PartyRow): Party => ({
+   createdAt: row.created_at.toISOString(),
+ });
  
-+export const PayInvoiceInput = z.object({ paidOn: z.iso.date().optional() });
-+export type PayInvoiceInput = z.infer<typeof PayInvoiceInput>;
+-export async function list(db: Executor, tenantId: string, matterId: string, page: PageParams) {
+-  const base = () => scoped(db, TABLE, tenantId).where('matter_id', matterId);
++async function paged(base: () => ReturnType<typeof scoped>, page: PageParams) {
+   const counted = (await base().count({ count: '*' })) as unknown as { count: string }[];
+   const count = counted[0]?.count ?? '0';
+   const rows = (await base()
+@@ -40,6 +39,15 @@ export async function list(db: Executor, tenantId: string, matterId: string, pag
+   return { items: rows.map(toParty), total: Number(count) };
+ }
+ 
++export function list(db: Executor, tenantId: string, matterId: string, page: PageParams) {
++  return paged(() => scoped(db, TABLE, tenantId).where('matter_id', matterId), page);
++}
 +
- export const InvoiceListQuery = PaginationQuerySchema.extend({ clientId: z.uuid() });
- export type InvoiceListQuery = z.infer<typeof InvoiceListQuery>;
- 
++export function listByClient(db: Executor, tenantId: string, clientId: string, page: PageParams) {
++  const matterIds = () => scoped(db, 'matters', tenantId).where('client_id', clientId).select('id');
++  return paged(() => scoped(db, TABLE, tenantId).whereIn('matter_id', matterIds()), page);
++}
++
+ export async function insert(
+   db: Executor,
+   tenantId: string,

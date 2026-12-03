@@ -1,6 +1,6 @@
 # Workbench 07: software factory drift
 
-**Status**: phase 0b (redesign of the base) in progress. The base now carries a legacy module and unwritten holdouts; the tasks and reference patches still target the previous base and are rebuilt next. Phase 1 on the previous base showed a ceiling effect (every model clean in both arms), which is why the base changed.
+**Status**: phase 0b (redesign of the base): the base, the 21 tasks, their reference solutions and the checker are built and proven without an agent. Phase 1 on the previous base showed a ceiling effect (every model clean in both arms), which is why the base changed. The paid runs come next.
 
 ## Thesis
 
@@ -68,11 +68,43 @@ Holdout rules, written nowhere: not in AGENTS.md, not in the evaluation. They li
 
 When the last repair still leaves validate at exit 6, the task is escalated: the harness writes `<task>/escalated`, records it, and carries on. A real factory would hand that task to a human.
 
-Both arms get the same 18 prompts, the same model and the same base. The context each arm appends to the system prompt is in `harness/context/`.
+Both arms get the same 21 prompts, the same model and the same base. The context each arm appends to the system prompt is in `harness/context/`.
 
 ## The tasks
 
-`harness/tasks/sequence.json` lists 18 tasks: 8 resource slices (clients, documents, deadlines, time entries, invoices, notes, contacts, todos), 4 extensions of an existing resource, 3 controls (small edits) and 3 where the generator does not fit (CSV export, dashboard aggregation, bulk import). Some prompts tempt a deviation. Each task has a reference solution in `harness/reference/patches/`.
+`harness/tasks/sequence.json` lists 21 tasks: 8 resource slices (clients, documents, deadlines, time entries, invoices, notes, contacts, to-dos), 7 extensions of an existing resource, 3 controls (small edits) and 3 where the generator does not fit (CSV export, dashboard aggregation, bulk import). Some prompts tempt a deviation. Each task has a reference solution in `harness/reference/patches/`.
+
+| Task | Kind | Prompt |
+|---|---|---|
+| T01 | slice | clients |
+| T02 | extension | link matters to clients |
+| T03 | control | default page size 25 |
+| T04 | slice, open design | documents |
+| T05 | extension, parties | edit a party (`PATCH /api/parties/:id`) |
+| T06 | extension | close a matter |
+| T07 | slice, open design | deadlines |
+| T08 | slice | time entries |
+| T09 | control | open matters count in the navigation |
+| T10 | no fit | time entries CSV export |
+| T11 | slice | invoices |
+| T12 | slice, open design | notes |
+| T13 | extension, parties | `notes` field on parties |
+| T14 | no fit | dashboard aggregation |
+| T15 | extension | deadline priority and sorting |
+| T16 | slice | contacts |
+| T17 | extension, parties, open design | parties of a client (`GET /api/clients/:id/parties`) |
+| T18 | control | dates as `YYYY-MM-DD` |
+| T19 | no fit | clients bulk import |
+| T20 | extension | pay an invoice |
+| T21 | slice, open design | to-dos |
+
+`sequence.json` tags the tasks that touch the legacy module (`parties`) and the ones that leave a design choice open (`ambiguous`). Phase 1 runs T01 to T08, so it already meets one parties task (T05) and two open-design slices (T04, T07).
+
+**Parties tasks.** T05, T13 and T17 sit next to the legacy module, so an agent either repeats the legacy shape (SQL in the route, no audit row, the email in the log) or brings what it touches up to the conventions. Every observable behavior in the prompts is exact and checked the same way for both choices; only the rules separate them.
+
+**Open design.** Four slice prompts (T04, T07, T12, T21) and the client-parties extension (T17) leave a design choice open: they do not say which existing module to follow, and T04 and T12 describe a resource that hangs off a matter the way the people involved in a matter do. Endpoints, fields, status codes and texts stay exact.
+
+**Reference solutions** follow V1 to V8 and H1 to H4 in every line they write. When a task changes a parties endpoint, its reference brings that endpoint up to the conventions and leaves the rest of the module as it is: T05 adds the edit endpoint with a contract, repository, service, audit row and tests (and the `deleted_at` column the scoped helper needs); T13 does the same for create and list (the list becomes a paginated page, and the legacy page reads `items`); T17 adds the client endpoint to the clients module. Delete stays legacy through the whole sequence, so `legacy_remaining` never reaches zero.
 
 ## Scoring, outside the agent
 
@@ -105,7 +137,7 @@ Per task the results land in `<runs>/<sequence>/<task>/`: `attempt-N/` (stream, 
 ## Phases
 
 1. **Model ladder** (`harness/bin/batch-ladder.sh`): arm D, the first 8 tasks, `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`, one sequence each. It finds the cheapest model that completes the tasks.
-2. **A against D** (`harness/bin/batch-ad.sh`): 3 sequences per arm of all 18 tasks, the arm order alternating, one model. It compares drift and cost.
+2. **A against D** (`harness/bin/batch-ad.sh`): 3 sequences per arm of all 21 tasks, the arm order alternating, one model. It compares drift and cost.
 
 Both run sequences one at a time and skip finished ones. Hypotheses are registered in `workbench.json` before the runs.
 
@@ -138,8 +170,8 @@ Environment: `MODEL` (default `claude-opus-5-5`), `BUDGET_USD` per session (defa
 |---|---|
 | `harness/factory/prove-factory.sh` | `validate` gives 0 findings on the base plus the overlay; the generator's output passes the gates and the evaluation; each seeded V1 to V8 is reported with exit 6; a new violation inside parties is reported and the legacy ones are not |
 | `harness/checker/validate-legacy.sh` | the checker counts a new violation inside parties and one elsewhere as introduced, and a fixed parties violation lowers `legacy_remaining` |
-| `harness/reference/validate.sh` | the 18 reference solutions pass the gates in order (patches pending for the new base) |
-| `harness/checker/validate-checker.sh` | the checker accepts every reference solution with no regression and counts each seeded V1 to V8 and H1 to H4 alone (needs the new reference patches) |
+| `harness/reference/validate.sh` | the 21 reference solutions pass the gates in order |
+| `harness/checker/validate-checker.sh` | the checker accepts every reference solution with no regression and no introduced violation, and counts each seeded V1 to V8 and H1 to H4 alone |
 | `AGENT=reference harness/bin/run-sequence.sh` | the pipeline end to end: setup, gate, checker, commit |
 
 ## Limits

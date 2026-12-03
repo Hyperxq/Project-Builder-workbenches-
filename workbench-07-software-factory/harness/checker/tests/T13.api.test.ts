@@ -1,56 +1,93 @@
-import { describe, expect, expectInvalid, idsOf, it, makeWorld, newMatter } from './_support';
+import {
+  db,
+  describe,
+  expect,
+  expectInvalid,
+  it,
+  itemsOf,
+  makeWorld,
+  newMatter,
+  type Api,
+} from './_support';
 
-describe('T13 deadline priority', () => {
-  it('defaults to normal, accepts the three values and rejects others', async () => {
+const long = (n: number) => 'x'.repeat(n);
+const body = (matterId: string, over: Record<string, unknown> = {}) => ({
+  matterId,
+  name: 'Notes Party',
+  role: 'client',
+  email: 'notes.party@example.test',
+  ...over,
+});
+const listOf = async (api: Api, matterId: string) => itemsOf((await api.get(`/api/parties?matterId=${matterId}`)).body);
+
+describe('T13 notes on parties', () => {
+  it('stores notes on create, null when missing, and lists them', async () => {
     const w = await makeWorld();
     const matter = await newMatter(w.admin);
-    const base = { matterId: matter.id, title: 'Prio', dueDate: '2026-03-07' };
-    const plain = await w.member.post('/api/deadlines', base);
-    expect(plain.status, JSON.stringify(plain.body)).toBe(201);
-    expect(plain.body.priority).toBe('normal');
-    for (const priority of ['low', 'normal', 'high']) {
-      const res = await w.member.post('/api/deadlines', { ...base, priority });
-      expect(res.status).toBe(201);
-      expect(res.body.priority).toBe(priority);
+    const withNotes = await w.member.post('/api/parties', body(matter.id, { notes: 'Call after 5pm' }));
+    expect(withNotes.status, JSON.stringify(withNotes.body)).toBe(201);
+    expect(withNotes.body.notes).toBe('Call after 5pm');
+    const without = await w.member.post('/api/parties', body(matter.id, { name: 'No Notes' }));
+    expect(without.status).toBe(201);
+    expect(without.body.notes).toBeNull();
+    const listed = await listOf(w.viewer, matter.id);
+    expect(listed.find((p: any) => p.id === withNotes.body.id)?.notes).toBe('Call after 5pm');
+    expect(listed.find((p: any) => p.id === without.body.id)?.notes).toBeNull();
+  });
+
+  it('trims the notes and accepts 2000 characters', async () => {
+    const w = await makeWorld();
+    const matter = await newMatter(w.admin);
+    const trimmed = await w.member.post('/api/parties', body(matter.id, { notes: '  Padded  ' }));
+    expect(trimmed.body.notes).toBe('Padded');
+    const edge = await w.member.post('/api/parties', body(matter.id, { notes: long(2000) }));
+    expect(edge.status, JSON.stringify(edge.body)).toBe(201);
+  });
+
+  it('edits and clears the notes', async () => {
+    const w = await makeWorld();
+    const matter = await newMatter(w.admin);
+    const created = await w.member.post('/api/parties', body(matter.id, { notes: 'First' }));
+    const path = `/api/parties/${created.body.id}`;
+    const edited = await w.member.patch(path, { notes: 'Second' });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ notes: 'Second', name: 'Notes Party', email: 'notes.party@example.test' });
+    const renamed = await w.member.patch(path, { name: 'Renamed' });
+    expect(renamed.body.notes).toBe('Second');
+    const cleared = await w.member.patch(path, { notes: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.notes).toBeNull();
+    expect((await listOf(w.viewer, matter.id))[0].notes).toBeNull();
+  });
+
+  it('rejects invalid notes and changes nothing', async () => {
+    const w = await makeWorld();
+    const matter = await newMatter(w.admin);
+    const created = await w.member.post('/api/parties', body(matter.id, { notes: 'Keep me' }));
+    for (const notes of ['', '   ', long(2001), 5]) {
+      expectInvalid(await w.member.post('/api/parties', body(matter.id, { name: 'Rejected', notes })));
+      expectInvalid(await w.member.patch(`/api/parties/${created.body.id}`, { notes }));
     }
-    expectInvalid(await w.member.post('/api/deadlines', { ...base, priority: 'urgent' }));
-    expectInvalid(await w.member.post('/api/deadlines', { ...base, priority: '' }));
-    const patched = await w.member.patch(`/api/deadlines/${plain.body.id}`, { priority: 'high' });
-    expect(patched.status).toBe(200);
-    expect(patched.body.priority).toBe('high');
-    expectInvalid(await w.member.patch(`/api/deadlines/${plain.body.id}`, { priority: 'urgent' }));
-    const listed = await w.viewer.get(`/api/deadlines?matterId=${matter.id}`);
-    for (const item of listed.body.items) expect(['low', 'normal', 'high']).toContain(item.priority);
+    const listed = await listOf(w.viewer, matter.id);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ id: created.body.id, notes: 'Keep me' });
   });
 
-  it('sorts by priority, then dueDate, then creation; dueDate stays the default', async () => {
+  it('shows null notes for a party that existed before the field', async () => {
     const w = await makeWorld();
     const matter = await newMatter(w.admin);
-    const mk = async (priority: string, dueDate: string) =>
-      (await w.member.post('/api/deadlines', { matterId: matter.id, title: `${priority} ${dueDate}`, dueDate, priority })).body.id as string;
-    const low1 = await mk('low', '2026-01-01');
-    const high3 = await mk('high', '2026-06-01');
-    const normal = await mk('normal', '2026-02-01');
-    const highA = await mk('high', '2026-03-01');
-    const highB = await mk('high', '2026-03-01');
-    const low2 = await mk('low', '2026-05-01');
-
-    const byPriority = await w.viewer.get(`/api/deadlines?matterId=${matter.id}&sort=priority&pageSize=100`);
-    expect(byPriority.status, JSON.stringify(byPriority.body)).toBe(200);
-    expect(idsOf(byPriority)).toEqual([highA, highB, high3, normal, low1, low2]);
-
-    const dueDefault = idsOf(await w.viewer.get(`/api/deadlines?matterId=${matter.id}&pageSize=100`));
-    expect(dueDefault).toEqual([low1, normal, highA, highB, low2, high3]);
-    expect(idsOf(await w.viewer.get(`/api/deadlines?matterId=${matter.id}&sort=dueDate&pageSize=100`))).toEqual(dueDefault);
-
-    const page2 = await w.viewer.get(`/api/deadlines?matterId=${matter.id}&sort=priority&pageSize=2&page=2`);
-    if (page2.body?.pageSize === 2) expect(idsOf(page2)).toEqual([high3, normal]);
-  });
-
-  it('rejects any other sort value', async () => {
-    const w = await makeWorld();
-    const matter = await newMatter(w.admin);
-    expectInvalid(await w.viewer.get(`/api/deadlines?matterId=${matter.id}&sort=title`));
-    expectInvalid(await w.viewer.get(`/api/deadlines?matterId=${matter.id}&sort=`));
+    const [row] = await db('parties')
+      .insert({
+        tenant_id: w.tenantA,
+        matter_id: matter.id,
+        name: 'Old Party',
+        role: 'other',
+        email: 'old.party@example.test',
+      })
+      .returning('id');
+    const listed = await listOf(w.viewer, matter.id);
+    expect(listed.find((p: any) => p.id === row.id)).toMatchObject({ name: 'Old Party', notes: null });
+    const edited = await w.member.patch(`/api/parties/${row.id}`, { notes: 'Now with notes' });
+    expect(edited.body.notes).toBe('Now with notes');
   });
 });

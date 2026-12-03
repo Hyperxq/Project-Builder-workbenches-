@@ -9,7 +9,7 @@ API under `/api/deadlines`:
 - `PATCH /api/deadlines/:id` changes `title` and/or `dueDate` (at least one). The matter cannot change.
 - `DELETE /api/deadlines/:id` answers 204. The deadline is no longer listed afterwards, and a second delete answers 404.
 
-A deadline is `{ id, matterId, title, dueDate, createdAt, updatedAt }`, with `dueDate` returned as `YYYY-MM-DD`. Invalid input answers 400 and an unknown deadline 404 with message `Deadline not found`, in the usual error format. Roles work as for matters: viewers can only read, members can also create and update, only admins can delete. Each firm only sees its own deadlines.
+A deadline is `{ id, matterId, title, dueDate, createdAt, updatedAt }`, with `dueDate` returned as `YYYY-MM-DD`. Invalid input answers 400 and an unknown deadline 404 with message `Deadline not found`, in the usual error format. Viewers can only read, members can also create and update, and only admins can delete. Each firm only sees its own deadlines.
 
 In the web app, add a `Deadlines` entry to the navigation. The page has the heading `Deadlines`, a `Matter` select listing the matters by title (the first one selected by default), a form with a `Title` field, a `Due date` date field and an `Add deadline` button, and the list of deadlines of the selected matter, each shown as `<title> - due <date>` with the date as month/day/year, for example `File reply - due 3/7/2026`. The list is paginated 10 per page with `Previous` and `Next` buttons and the text `Page <n> of <total pages>`. It shows `Could not load deadlines.` on failure.
 

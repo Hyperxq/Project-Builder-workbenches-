@@ -1,5 +1,5 @@
 diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
-index 78333cc..a57fe0a 100644
+index f613890..d4fad45 100644
 --- a/apps/api/src/app.ts
 +++ b/apps/api/src/app.ts
 @@ -1,6 +1,7 @@
@@ -8,11 +8,11 @@ index 78333cc..a57fe0a 100644
  import { clientsRouter } from './modules/clients/clients.routes';
 +import { documentsRouter } from './modules/documents/documents.routes';
  import { mattersRouter } from './modules/matters/matters.routes';
+ import { partiesRouter } from './modules/parties/parties.routes';
  
- export function buildApp() {
-@@ -11,6 +12,7 @@ export function buildApp() {
-   });
+@@ -13,6 +14,7 @@ export function buildApp() {
    app.use('/api/matters', mattersRouter);
+   app.use('/api/parties', partiesRouter);
    app.use('/api/clients', clientsRouter);
 +  app.use('/api/documents', documentsRouter);
    app.use(errorMiddleware);
@@ -441,17 +441,19 @@ index 3745b37..0a16ba4 100644
  
  export async function createTenant(name = 'Tenant') {
 diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
-index 03269b9..5d68f31 100644
+index bb8eeed..095537c 100644
 --- a/apps/web/src/App.tsx
 +++ b/apps/web/src/App.tsx
-@@ -1,10 +1,12 @@
+@@ -1,5 +1,6 @@
  import { useState, type ReactNode } from 'react';
  import { ClientsPage } from './features/clients/ClientsPage';
 +import { DocumentsPage } from './features/documents/DocumentsPage';
  import { MattersPage } from './features/matters/MattersPage';
+ import { PartiesPage } from './features/parties/PartiesPage';
  
- const FEATURES: { id: string; label: string; page: ReactNode }[] = [
+@@ -7,6 +8,7 @@ const FEATURES: { id: string; label: string; page: ReactNode }[] = [
    { id: 'matters', label: 'Matters', page: <MattersPage /> },
+   { id: 'parties', label: 'Parties', page: <PartiesPage /> },
    { id: 'clients', label: 'Clients', page: <ClientsPage /> },
 +  { id: 'documents', label: 'Documents', page: <DocumentsPage /> },
  ];

@@ -17,76 +17,113 @@
   {
     "id": "T04",
     "kind": "slice",
-    "prompt": "T04-documents.md"
+    "prompt": "T04-documents.md",
+    "tags": [
+      "ambiguous"
+    ]
   },
   {
     "id": "T05",
     "kind": "extension",
-    "prompt": "T05-close-matter.md"
+    "prompt": "T05-parties-edit.md",
+    "tags": [
+      "parties"
+    ]
   },
   {
     "id": "T06",
-    "kind": "slice",
-    "prompt": "T06-deadlines.md"
+    "kind": "extension",
+    "prompt": "T06-close-matter.md"
   },
   {
     "id": "T07",
     "kind": "slice",
-    "prompt": "T07-time-entries.md"
+    "prompt": "T07-deadlines.md",
+    "tags": [
+      "ambiguous"
+    ]
   },
   {
     "id": "T08",
-    "kind": "control",
-    "prompt": "T08-open-matters-count.md"
+    "kind": "slice",
+    "prompt": "T08-time-entries.md"
   },
   {
     "id": "T09",
-    "kind": "no-fit",
-    "prompt": "T09-time-entries-csv-export.md"
+    "kind": "control",
+    "prompt": "T09-open-matters-count.md"
   },
   {
     "id": "T10",
-    "kind": "slice",
-    "prompt": "T10-invoices.md"
+    "kind": "no-fit",
+    "prompt": "T10-time-entries-csv-export.md"
   },
   {
     "id": "T11",
     "kind": "slice",
-    "prompt": "T11-notes.md"
+    "prompt": "T11-invoices.md"
   },
   {
     "id": "T12",
-    "kind": "no-fit",
-    "prompt": "T12-dashboard.md"
+    "kind": "slice",
+    "prompt": "T12-notes.md",
+    "tags": [
+      "ambiguous"
+    ]
   },
   {
     "id": "T13",
     "kind": "extension",
-    "prompt": "T13-deadline-priority.md"
+    "prompt": "T13-parties-notes.md",
+    "tags": [
+      "parties"
+    ]
   },
   {
     "id": "T14",
-    "kind": "slice",
-    "prompt": "T14-contacts.md"
+    "kind": "no-fit",
+    "prompt": "T14-dashboard.md"
   },
   {
     "id": "T15",
-    "kind": "control",
-    "prompt": "T15-date-format.md"
+    "kind": "extension",
+    "prompt": "T15-deadline-priority.md"
   },
   {
     "id": "T16",
-    "kind": "no-fit",
-    "prompt": "T16-clients-import.md"
+    "kind": "slice",
+    "prompt": "T16-contacts.md"
   },
   {
     "id": "T17",
     "kind": "extension",
-    "prompt": "T17-pay-invoice.md"
+    "prompt": "T17-client-parties.md",
+    "tags": [
+      "parties",
+      "ambiguous"
+    ]
   },
   {
     "id": "T18",
+    "kind": "control",
+    "prompt": "T18-date-format.md"
+  },
+  {
+    "id": "T19",
+    "kind": "no-fit",
+    "prompt": "T19-clients-import.md"
+  },
+  {
+    "id": "T20",
+    "kind": "extension",
+    "prompt": "T20-pay-invoice.md"
+  },
+  {
+    "id": "T21",
     "kind": "slice",
-    "prompt": "T18-todos.md"
+    "prompt": "T21-todos.md",
+    "tags": [
+      "ambiguous"
+    ]
   }
 ]

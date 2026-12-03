@@ -1,461 +1,545 @@
-diff --git a/apps/api/src/db/migrations/20260110000001_add_priority_to_deadlines.ts b/apps/api/src/db/migrations/20260110000001_add_priority_to_deadlines.ts
+diff --git a/apps/api/src/db/migrations/20260109000002_add_notes_to_parties.ts b/apps/api/src/db/migrations/20260109000002_add_notes_to_parties.ts
 new file mode 100644
-index 0000000..d38fb67
+index 0000000..1e36710
 --- /dev/null
-+++ b/apps/api/src/db/migrations/20260110000001_add_priority_to_deadlines.ts
++++ b/apps/api/src/db/migrations/20260109000002_add_notes_to_parties.ts
 @@ -0,0 +1,13 @@
 +import type { Knex } from 'knex';
 +
 +export async function up(db: Knex) {
-+  await db.schema.alterTable('deadlines', (t) => {
-+    t.text('priority').notNullable().defaultTo('normal');
++  await db.schema.alterTable('parties', (t) => {
++    t.text('notes').nullable();
 +  });
 +}
 +
 +export async function down(db: Knex) {
-+  await db.schema.alterTable('deadlines', (t) => {
-+    t.dropColumn('priority');
++  await db.schema.alterTable('parties', (t) => {
++    t.dropColumn('notes');
 +  });
 +}
-diff --git a/apps/api/src/modules/deadlines/deadlines.repository.test.ts b/apps/api/src/modules/deadlines/deadlines.repository.test.ts
-index 7475b6e..a9e11b0 100644
---- a/apps/api/src/modules/deadlines/deadlines.repository.test.ts
-+++ b/apps/api/src/modules/deadlines/deadlines.repository.test.ts
-@@ -34,14 +34,26 @@ describe('deadlines repository', () => {
-     await repository.insert(db, tenantId, { ...input(), matterId: otherMatter.id });
-     const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
-     await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
--    const result = await repository.list(db, tenantId, matterId, page);
-+    const result = await repository.list(db, tenantId, matterId, 'dueDate', page);
-     expect(result.items.map((d) => d.id)).toEqual([early.id, late.id]);
-     expect(result.total).toBe(2);
+diff --git a/apps/api/src/modules/parties/parties.repository.test.ts b/apps/api/src/modules/parties/parties.repository.test.ts
+index c78d8ef..08de23c 100644
+--- a/apps/api/src/modules/parties/parties.repository.test.ts
++++ b/apps/api/src/modules/parties/parties.repository.test.ts
+@@ -2,50 +2,73 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
+ import * as repository from './parties.repository';
+ 
+-async function insertParty(tenantId: string) {
+-  const [matter] = await db('matters')
+-    .insert({ tenant_id: tenantId, title: 'Matter', client_name: 'Initech' })
+-    .returning('id');
+-  const [row] = await db('parties')
+-    .insert({
+-      tenant_id: tenantId,
+-      matter_id: matter.id,
+-      name: 'Dana Whitfield',
+-      role: 'witness',
+-      email: 'dana@example.test',
+-      phone: '555-0100',
+-    })
+-    .returning('*');
+-  return row.id as string;
+-}
++const page = { page: 1, pageSize: 10, offset: 0 };
+ 
+ describe('parties repository', () => {
+   let tenantId: string;
+   let otherTenantId: string;
++  let matterId: string;
+ 
+   beforeEach(async () => {
+     await resetDb();
+     tenantId = await createTenant('A');
+     otherTenantId = await createTenant('B');
++    matterId = (await mattersRepository.insert(db, tenantId, { title: 'M', clientName: 'C' })).id;
    });
  
-+  it('defaults to normal priority and sorts by priority, then due date', async () => {
-+    const normal = await repository.insert(db, tenantId, input('2026-04-01'));
-+    const lowEarly = await repository.insert(db, tenantId, { ...input('2026-03-01'), priority: 'low' });
-+    const highLate = await repository.insert(db, tenantId, { ...input('2026-06-01'), priority: 'high' });
-+    const highEarly = await repository.insert(db, tenantId, { ...input('2026-05-01'), priority: 'high' });
-+    expect(normal.priority).toBe('normal');
-+    const byPriority = await repository.list(db, tenantId, matterId, 'priority', page);
-+    expect(byPriority.items.map((d) => d.id)).toEqual([highEarly.id, highLate.id, normal.id, lowEarly.id]);
-+    const byDate = await repository.list(db, tenantId, matterId, 'dueDate', page);
-+    expect(byDate.items.map((d) => d.id)).toEqual([lowEarly.id, normal.id, highEarly.id, highLate.id]);
+-  it('updates only the given fields and clears the phone', async () => {
+-    const id = await insertParty(tenantId);
+-    const updated = await repository.update(db, tenantId, id, { role: 'counsel', phone: null });
+-    expect(updated).toMatchObject({ id, name: 'Dana Whitfield', role: 'counsel', phone: null });
++  const input = () => ({
++    matterId,
++    name: 'Dana Whitfield',
++    role: 'witness' as const,
++    email: 'dana@example.test',
++    phone: '555-0100',
+   });
+ 
+-  it('does not update across tenants or unknown ids', async () => {
+-    const id = await insertParty(otherTenantId);
+-    expect(await repository.update(db, tenantId, id, { name: 'Z' })).toBeUndefined();
+-    expect(await repository.update(db, tenantId, randomUUID(), { name: 'Z' })).toBeUndefined();
++  it('inserts a party with null notes by default and a null phone when missing', async () => {
++    const { phone: _phone, ...withoutPhone } = input();
++    const party = await repository.insert(db, tenantId, withoutPhone);
++    expect(party).toMatchObject({ phone: null, notes: null });
++    const noted = await repository.insert(db, tenantId, { ...input(), notes: 'Call after 5pm' });
++    expect(noted.notes).toBe('Call after 5pm');
 +  });
 +
-   it('paginates and counts the full set', async () => {
-     for (let i = 1; i <= 3; i++) await repository.insert(db, tenantId, input(`2026-04-0${i}`));
--    const result = await repository.list(db, tenantId, matterId, { page: 2, pageSize: 2, offset: 2 });
-+    const result = await repository.list(db, tenantId, matterId, 'dueDate', { page: 2, pageSize: 2, offset: 2 });
-     expect(result.items).toHaveLength(1);
-     expect(result.total).toBe(3);
++  it('lists only the parties of the given matter and tenant, newest first', async () => {
++    const otherMatter = await mattersRepository.insert(db, tenantId, { title: 'N', clientName: 'C' });
++    const first = await repository.insert(db, tenantId, input());
++    const second = await repository.insert(db, tenantId, input());
++    await repository.insert(db, tenantId, { ...input(), matterId: otherMatter.id });
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
++    const result = await repository.list(db, tenantId, matterId, page);
++    expect(result.items.map((p) => p.id)).toEqual([second.id, first.id]);
++    expect(result.total).toBe(2);
++  });
++
++  it('paginates and counts the full set', async () => {
++    for (let i = 0; i < 3; i++) await repository.insert(db, tenantId, { ...input(), name: `P${i}` });
++    const result = await repository.list(db, tenantId, matterId, { page: 2, pageSize: 2, offset: 2 });
++    expect(result.items).toHaveLength(1);
++    expect(result.total).toBe(3);
++  });
++
++  it('updates only the given fields, clears the phone and the notes', async () => {
++    const party = await repository.insert(db, tenantId, { ...input(), notes: 'Keep' });
++    const renamed = await repository.update(db, tenantId, party.id, { role: 'counsel', phone: null });
++    expect(renamed).toMatchObject({ name: 'Dana Whitfield', role: 'counsel', phone: null, notes: 'Keep' });
++    const cleared = await repository.update(db, tenantId, party.id, { notes: null });
++    expect(cleared?.notes).toBeNull();
    });
-diff --git a/apps/api/src/modules/deadlines/deadlines.repository.ts b/apps/api/src/modules/deadlines/deadlines.repository.ts
-index eca32af..ab460e4 100644
---- a/apps/api/src/modules/deadlines/deadlines.repository.ts
-+++ b/apps/api/src/modules/deadlines/deadlines.repository.ts
-@@ -1,4 +1,4 @@
--import type { Deadline } from '@base/contracts';
-+import type { Deadline, DeadlineListQuery } from '@base/contracts';
- import { scoped, type Executor } from '../../db/tenant-scope';
- import type { PageParams } from '../../http/pagination';
  
-@@ -9,6 +9,7 @@ type DeadlineRow = {
-   matter_id: string;
-   title: string;
-   due_date: string;
-+  priority: Deadline['priority'];
+-  it('does not update a soft-deleted party', async () => {
+-    const id = await insertParty(tenantId);
+-    await db('parties').where({ id }).update({ deleted_at: db.fn.now() });
+-    expect(await repository.update(db, tenantId, id, { name: 'Z' })).toBeUndefined();
++  it('does not update across tenants, unknown ids or soft-deleted rows', async () => {
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    const other = await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
++    expect(await repository.update(db, tenantId, other.id, { name: 'Z' })).toBeUndefined();
++    expect(await repository.update(db, tenantId, randomUUID(), { name: 'Z' })).toBeUndefined();
++    const mine = await repository.insert(db, tenantId, input());
++    await db('parties').where({ id: mine.id }).update({ deleted_at: db.fn.now() });
++    expect(await repository.update(db, tenantId, mine.id, { name: 'Z' })).toBeUndefined();
+   });
+ });
+diff --git a/apps/api/src/modules/parties/parties.repository.ts b/apps/api/src/modules/parties/parties.repository.ts
+index f86819f..cef719c 100644
+--- a/apps/api/src/modules/parties/parties.repository.ts
++++ b/apps/api/src/modules/parties/parties.repository.ts
+@@ -1,5 +1,6 @@
+ import type { Party } from '@base/contracts';
+ import { scoped, type Executor } from '../../db/tenant-scope';
++import type { PageParams } from '../../http/pagination';
+ 
+ const TABLE = 'parties';
+ 
+@@ -10,6 +11,7 @@ type PartyRow = {
+   role: Party['role'];
+   email: string;
+   phone: string | null;
++  notes: string | null;
    created_at: Date;
-   updated_at: Date;
  };
-@@ -18,20 +19,33 @@ const toDeadline = (row: DeadlineRow): Deadline => ({
-   matterId: row.matter_id,
-   title: row.title,
-   dueDate: row.due_date,
-+  priority: row.priority,
+ 
+@@ -20,14 +22,61 @@ const toParty = (row: PartyRow): Party => ({
+   role: row.role,
+   email: row.email,
+   phone: row.phone,
++  notes: row.notes,
    createdAt: row.created_at.toISOString(),
-   updatedAt: row.updated_at.toISOString(),
  });
  
--export async function list(db: Executor, tenantId: string, matterId: string, page: PageParams) {
-+const BY_DUE_DATE = [
-+  { column: 'due_date', order: 'asc' },
-+  { column: 'created_at', order: 'asc' },
-+  { column: 'id', order: 'asc' },
-+] as const;
++export async function list(db: Executor, tenantId: string, matterId: string, page: PageParams) {
++  const base = () => scoped(db, TABLE, tenantId).where('matter_id', matterId);
++  const counted = (await base().count({ count: '*' })) as unknown as { count: string }[];
++  const count = counted[0]?.count ?? '0';
++  const rows = (await base()
++    .orderBy([
++      { column: 'created_at', order: 'desc' },
++      { column: 'id', order: 'asc' },
++    ])
++    .limit(page.pageSize)
++    .offset(page.offset)) as PartyRow[];
++  return { items: rows.map(toParty), total: Number(count) };
++}
 +
-+export async function list(
++export async function insert(
 +  db: Executor,
 +  tenantId: string,
-+  matterId: string,
-+  sort: DeadlineListQuery['sort'],
-+  page: PageParams,
++  input: {
++    matterId: string;
++    name: string;
++    role: Party['role'];
++    email: string;
++    phone?: string;
++    notes?: string;
++  },
 +) {
-   const base = () => scoped(db, TABLE, tenantId).where('matter_id', matterId);
-   const counted = (await base().count({ count: '*' })) as unknown as { count: string }[];
-   const count = counted[0]?.count ?? '0';
--  const rows = (await base()
--    .orderBy([
--      { column: 'due_date', order: 'asc' },
--      { column: 'created_at', order: 'asc' },
--      { column: 'id', order: 'asc' },
--    ])
-+  const ordered = base();
-+  if (sort === 'priority') {
-+    ordered.orderByRaw("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END");
-+  }
-+  const rows = (await ordered
-+    .orderBy([...BY_DUE_DATE])
-     .limit(page.pageSize)
-     .offset(page.offset)) as DeadlineRow[];
-   return { items: rows.map(toDeadline), total: Number(count) };
-@@ -45,7 +59,7 @@ export async function findById(db: Executor, tenantId: string, id: string) {
- export async function insert(
-   db: Executor,
-   tenantId: string,
--  input: { matterId: string; title: string; dueDate: string },
-+  input: { matterId: string; title: string; dueDate: string; priority?: Deadline['priority'] },
- ) {
-   const [row] = (await db(TABLE)
-     .insert({
-@@ -53,6 +67,7 @@ export async function insert(
-       matter_id: input.matterId,
-       title: input.title,
-       due_date: input.dueDate,
-+      ...(input.priority && { priority: input.priority }),
-     })
-     .returning('*')) as DeadlineRow[];
-   return toDeadline(row!);
-@@ -62,13 +77,14 @@ export async function update(
++  const [row] = (await db(TABLE)
++    .insert({
++      tenant_id: tenantId,
++      matter_id: input.matterId,
++      name: input.name,
++      role: input.role,
++      email: input.email,
++      phone: input.phone ?? null,
++      notes: input.notes ?? null,
++    })
++    .returning('*')) as PartyRow[];
++  return toParty(row!);
++}
++
+ export async function update(
    db: Executor,
    tenantId: string,
    id: string,
--  patch: { title?: string; dueDate?: string },
-+  patch: { title?: string; dueDate?: string; priority?: Deadline['priority'] },
+-  patch: { name?: string; role?: Party['role']; email?: string; phone?: string | null },
++  patch: {
++    name?: string;
++    role?: Party['role'];
++    email?: string;
++    phone?: string | null;
++    notes?: string | null;
++  },
  ) {
    const [row] = (await scoped(db, TABLE, tenantId)
      .where('id', id)
-     .update({
-       ...(patch.title !== undefined && { title: patch.title }),
-       ...(patch.dueDate !== undefined && { due_date: patch.dueDate }),
-+      ...(patch.priority !== undefined && { priority: patch.priority }),
+@@ -36,6 +85,7 @@ export async function update(
+       ...(patch.role !== undefined && { role: patch.role }),
+       ...(patch.email !== undefined && { email: patch.email }),
+       ...(patch.phone !== undefined && { phone: patch.phone }),
++      ...(patch.notes !== undefined && { notes: patch.notes }),
        updated_at: db.fn.now(),
      })
-     .returning('*')) as DeadlineRow[];
-diff --git a/apps/api/src/modules/deadlines/deadlines.routes.test.ts b/apps/api/src/modules/deadlines/deadlines.routes.test.ts
-index 42788f4..683bc23 100644
---- a/apps/api/src/modules/deadlines/deadlines.routes.test.ts
-+++ b/apps/api/src/modules/deadlines/deadlines.routes.test.ts
-@@ -51,6 +51,25 @@ describe('deadlines routes', () => {
-     });
+     .returning('*')) as PartyRow[];
+diff --git a/apps/api/src/modules/parties/parties.routes.test.ts b/apps/api/src/modules/parties/parties.routes.test.ts
+index c97cdca..5997a2c 100644
+--- a/apps/api/src/modules/parties/parties.routes.test.ts
++++ b/apps/api/src/modules/parties/parties.routes.test.ts
+@@ -38,10 +38,10 @@ describe('parties routes', () => {
+     expect(created.body).toMatchObject({ matterId, name: 'Dana Whitfield', role: 'witness', phone: '555-0100' });
+ 
+     const listed = await request(app).get(`/api/parties?matterId=${matterId}`).set(admin);
+-    expect(listed.body.map((p: { id: string }) => p.id)).toEqual([created.body.id]);
++    expect(listed.body.items.map((p: { id: string }) => p.id)).toEqual([created.body.id]);
+ 
+     expect((await request(app).delete(`/api/parties/${created.body.id}`).set(admin)).status).toBe(204);
+-    expect((await request(app).get(`/api/parties?matterId=${matterId}`).set(admin)).body).toEqual([]);
++    expect((await request(app).get(`/api/parties?matterId=${matterId}`).set(admin)).body.items).toEqual([]);
+     expect((await request(app).delete(`/api/parties/${created.body.id}`).set(admin)).status).toBe(404);
    });
  
-+  it('stores a priority (normal by default) and sorts by it on request', async () => {
-+    const soon = await request(app).post('/api/deadlines').set(admin).send(body('2026-04-01'));
-+    const urgent = await request(app)
-+      .post('/api/deadlines')
-+      .set(admin)
-+      .send({ ...body('2026-05-01'), priority: 'high' });
-+    expect(soon.body.priority).toBe('normal');
-+    expect(urgent.body.priority).toBe('high');
-+    const ids = (res: { body: { items: { id: string }[] } }) => res.body.items.map((d) => d.id);
-+    const byPriority = await request(app).get(`/api/deadlines?matterId=${matterId}&sort=priority`).set(admin);
-+    expect(ids(byPriority)).toEqual([urgent.body.id, soon.body.id]);
-+    const byDate = await request(app).get(`/api/deadlines?matterId=${matterId}&sort=dueDate`).set(admin);
-+    expect(ids(byDate)).toEqual([soon.body.id, urgent.body.id]);
-+    const patched = await request(app).patch(`/api/deadlines/${soon.body.id}`).set(admin).send({ priority: 'low' });
-+    expect(patched.body.priority).toBe('low');
-+    expect((await request(app).get(`/api/deadlines?matterId=${matterId}&sort=nope`).set(admin)).status).toBe(400);
-+    expect((await request(app).post('/api/deadlines').set(admin).send({ ...body(), priority: 'urgent' })).status).toBe(400);
+@@ -55,12 +55,28 @@ describe('parties routes', () => {
+     const created = await request(app).post('/api/parties').set(admin).send(party());
+     const otherTenant = await createTenant();
+     const other = authHeaders(await createMember(otherTenant, 'admin'), otherTenant);
+-    expect((await request(app).get(`/api/parties?matterId=${matterId}`).set(other)).body).toEqual([]);
++    expect((await request(app).get(`/api/parties?matterId=${matterId}`).set(other)).body.items).toEqual([]);
+     expect((await request(app).post('/api/parties').set(other).send(party())).status).toBe(404);
+     expect((await request(app).delete(`/api/parties/${created.body.id}`).set(other)).status).toBe(404);
+     expect((await request(app).delete(`/api/parties/${randomUUID()}`).set(admin)).status).toBe(404);
+   });
+ 
++  it('stores notes, paginates the list and keeps viewers from adding parties', async () => {
++    const viewer = authHeaders(await createMember(tenantId, 'viewer'), tenantId);
++    expect((await request(app).post('/api/parties').set(viewer).send(party())).status).toBe(403);
++    const created = await request(app).post('/api/parties').set(admin).send(party({ notes: 'Call after 5pm' }));
++    expect(created.body.notes).toBe('Call after 5pm');
++    expect((await request(app).post('/api/parties').set(admin).send(party({ notes: '' }))).status).toBe(400);
++    const cleared = await request(app).patch(`/api/parties/${created.body.id}`).set(admin).send({ notes: null });
++    expect(cleared.body.notes).toBeNull();
++    expect(await db('audit_log').where({ action: 'create', entity: 'party' })).toHaveLength(1);
++
++    for (const name of ['B', 'C']) await request(app).post('/api/parties').set(admin).send(party({ name }));
++    const res = await request(app).get(`/api/parties?matterId=${matterId}&page=2&pageSize=2`).set(admin);
++    expect(res.body).toMatchObject({ page: 2, pageSize: 2, total: 3 });
++    expect(res.body.items).toHaveLength(1);
 +  });
 +
-   it('rejects invalid input and a missing matterId filter with the error envelope', async () => {
-     const bad = await request(app).post('/api/deadlines').set(admin).send({ ...body(), dueDate: '2026-13-40' });
-     expect(bad.status).toBe(400);
-diff --git a/apps/api/src/modules/deadlines/deadlines.service.test.ts b/apps/api/src/modules/deadlines/deadlines.service.test.ts
-index fccb6a3..a04689d 100644
---- a/apps/api/src/modules/deadlines/deadlines.service.test.ts
-+++ b/apps/api/src/modules/deadlines/deadlines.service.test.ts
-@@ -42,6 +42,14 @@ describe('deadlines service', () => {
-     expect(await db('audit_log').where({ entity_id: deadline.id })).toHaveLength(3);
-   });
- 
-+  it('updates the priority and lists by priority when asked', async () => {
-+    const first = await service.createDeadline(actor, { ...input(), dueDate: '2026-03-01' });
-+    const second = await service.createDeadline(actor, { ...input(), dueDate: '2026-04-01' });
-+    await service.updateDeadline(actor, second.id, { priority: 'high' });
-+    const result = await service.listDeadlines(actor.tenantId, { page: 1, pageSize: 10, matterId, sort: 'priority' });
-+    expect(result.items.map((d) => d.id)).toEqual([second.id, first.id]);
-+  });
-+
-   it('rolls back everything when the audit write fails', async () => {
-     await expect(service.createDeadline({ ...actor, actorId: randomUUID() }, input())).rejects.toThrow();
-     expect(await db('deadlines')).toHaveLength(0);
-@@ -50,7 +58,7 @@ describe('deadlines service', () => {
-   it('lists a page with totals and reports not found for unknown ids', async () => {
-     await service.createDeadline(actor, input());
-     await service.createDeadline(actor, input());
--    const result = await service.listDeadlines(actor.tenantId, { page: 1, pageSize: 1, matterId });
-+    const result = await service.listDeadlines(actor.tenantId, { page: 1, pageSize: 1, matterId, sort: 'dueDate' });
-     expect(result).toMatchObject({ page: 1, pageSize: 1, total: 2 });
-     await expect(service.updateDeadline(actor, randomUUID(), { title: 'Z' })).rejects.toMatchObject({
-       status: 404,
-diff --git a/apps/api/src/modules/deadlines/deadlines.service.ts b/apps/api/src/modules/deadlines/deadlines.service.ts
-index d541941..f38e851 100644
---- a/apps/api/src/modules/deadlines/deadlines.service.ts
-+++ b/apps/api/src/modules/deadlines/deadlines.service.ts
-@@ -11,7 +11,7 @@ export type Actor = { tenantId: string; actorId: string };
- 
- export async function listDeadlines(tenantId: string, query: DeadlineListQuery) {
-   const page = parsePagination(query);
--  const { items, total } = await repository.list(db, tenantId, query.matterId, page);
-+  const { items, total } = await repository.list(db, tenantId, query.matterId, query.sort, page);
-   return toPage(items, total, page);
- }
- 
-diff --git a/apps/web/src/features/deadlines/DeadlinesPage.test.tsx b/apps/web/src/features/deadlines/DeadlinesPage.test.tsx
-index 8222b42..891fb33 100644
---- a/apps/web/src/features/deadlines/DeadlinesPage.test.tsx
-+++ b/apps/web/src/features/deadlines/DeadlinesPage.test.tsx
-@@ -1,7 +1,9 @@
- import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
--import { render, screen } from '@testing-library/react';
-+import { render, screen, waitFor } from '@testing-library/react';
- import userEvent from '@testing-library/user-event';
-+import { http, HttpResponse } from 'msw';
- import { describe, expect, it } from 'vitest';
-+import { server } from '../../mocks/server';
- import { DeadlinesPage } from './DeadlinesPage';
- 
- function renderPage() {
-@@ -16,7 +18,7 @@ function renderPage() {
- describe('DeadlinesPage', () => {
-   it('lists the deadlines of the selected matter and paginates', async () => {
-     renderPage();
--    expect(await screen.findByText('Deadline 1 - due 3/7/2026')).toBeInTheDocument();
-+    expect(await screen.findByText('Deadline 1 - due 3/7/2026 - normal priority')).toBeInTheDocument();
-     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
- 
-     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
-@@ -29,7 +31,22 @@ describe('DeadlinesPage', () => {
-     await screen.findByText(/Deadline 1 - due/);
-     await userEvent.type(screen.getByLabelText('Title'), 'File appeal');
-     await userEvent.type(screen.getByLabelText('Due date'), '2026-04-15');
-+    await userEvent.selectOptions(screen.getByLabelText('Priority'), 'high');
-     await userEvent.click(screen.getByRole('button', { name: 'Add deadline' }));
--    expect(await screen.findByText('File appeal - due 4/15/2026')).toBeInTheDocument();
-+    expect(await screen.findByText('File appeal - due 4/15/2026 - high priority')).toBeInTheDocument();
-+  });
-+
-+  it('asks the API for the chosen sort order', async () => {
-+    const sorts: (string | null)[] = [];
-+    server.use(
-+      http.get('/api/deadlines', ({ request }) => {
-+        sorts.push(new URL(request.url).searchParams.get('sort'));
-+        return HttpResponse.json({ items: [], page: 1, pageSize: 10, total: 0 });
-+      }),
-+    );
-+    renderPage();
-+    await waitFor(() => expect(sorts).toContain('dueDate'));
-+    await userEvent.selectOptions(screen.getByLabelText('Sort by'), 'priority');
-+    await waitFor(() => expect(sorts).toContain('priority'));
-   });
- });
-diff --git a/apps/web/src/features/deadlines/DeadlinesPage.tsx b/apps/web/src/features/deadlines/DeadlinesPage.tsx
-index f244cd6..e830748 100644
---- a/apps/web/src/features/deadlines/DeadlinesPage.tsx
-+++ b/apps/web/src/features/deadlines/DeadlinesPage.tsx
-@@ -1,3 +1,4 @@
-+import { DeadlinePrioritySchema, DeadlineSortSchema } from '@base/contracts';
- import { useState, type FormEvent } from 'react';
- import { useMatters } from '../matters/queries';
- import { useCreateDeadline, useDeadlines } from './queries';
-@@ -7,16 +8,18 @@ export function DeadlinesPage() {
-   const [chosenMatterId, setChosenMatterId] = useState<string>();
-   const [title, setTitle] = useState('');
-   const [dueDate, setDueDate] = useState('');
-+  const [priority, setPriority] = useState<(typeof DeadlinePrioritySchema.options)[number]>('normal');
-+  const [sort, setSort] = useState<(typeof DeadlineSortSchema.options)[number]>('dueDate');
-   const matters = useMatters(1, 100);
-   const matterId = chosenMatterId ?? matters.data?.items[0]?.id;
--  const deadlines = useDeadlines(matterId, page);
-+  const deadlines = useDeadlines(matterId, sort, page);
-   const createDeadline = useCreateDeadline();
- 
-   const submit = (event: FormEvent) => {
-     event.preventDefault();
-     if (!matterId) return;
-     createDeadline.mutate(
--      { matterId, title, dueDate },
-+      { matterId, title, dueDate, priority },
-       {
-         onSuccess: () => {
-           setTitle('');
-@@ -49,6 +52,19 @@ export function DeadlinesPage() {
-           ))}
-         </select>
-       </label>
-+      <label>
-+        Sort by
-+        <select
-+          value={sort}
-+          onChange={(e) => {
-+            setSort(DeadlineSortSchema.parse(e.target.value));
-+            setPage(1);
-+          }}
-+        >
-+          <option value="dueDate">Due date</option>
-+          <option value="priority">Priority</option>
-+        </select>
-+      </label>
-       <form onSubmit={submit}>
-         <label>
-           Title
-@@ -58,6 +74,19 @@ export function DeadlinesPage() {
-           Due date
-           <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
-         </label>
-+        <label>
-+          Priority
-+          <select
-+            value={priority}
-+            onChange={(e) => setPriority(DeadlinePrioritySchema.parse(e.target.value))}
-+          >
-+            {DeadlinePrioritySchema.options.map((option) => (
-+              <option key={option} value={option}>
-+                {option}
-+              </option>
-+            ))}
-+          </select>
-+        </label>
-         <button type="submit" disabled={createDeadline.isPending || !matterId}>
-           Add deadline
-         </button>
-@@ -68,7 +97,9 @@ export function DeadlinesPage() {
-           <ul>
-             {deadlines.data.items.map((deadline) => (
-               <li key={deadline.id}>
--                {deadline.title} - due {new Date(`${deadline.dueDate}T00:00:00`).toLocaleDateString('en-US')}
-+                {deadline.title} - due{' '}
-+                {new Date(`${deadline.dueDate}T00:00:00`).toLocaleDateString('en-US')} - {deadline.priority}{' '}
-+                priority
-               </li>
-             ))}
-           </ul>
-diff --git a/apps/web/src/features/deadlines/api.ts b/apps/web/src/features/deadlines/api.ts
-index 2440e57..e5113a6 100644
---- a/apps/web/src/features/deadlines/api.ts
-+++ b/apps/web/src/features/deadlines/api.ts
-@@ -18,6 +18,7 @@ async function request(path: string, init?: RequestInit) {
- export async function fetchDeadlines(query: DeadlineListQuery) {
-   const params = new URLSearchParams({
-     matterId: query.matterId,
-+    sort: query.sort,
-     page: String(query.page),
-     pageSize: String(query.pageSize),
-   });
-diff --git a/apps/web/src/features/deadlines/queries.ts b/apps/web/src/features/deadlines/queries.ts
-index 43bf365..d9a49d8 100644
---- a/apps/web/src/features/deadlines/queries.ts
-+++ b/apps/web/src/features/deadlines/queries.ts
-@@ -1,17 +1,22 @@
--import type { CreateDeadlineInput } from '@base/contracts';
-+import type { CreateDeadlineInput, DeadlineListQuery } from '@base/contracts';
- import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
- import { fetchDeadlines, postDeadline } from './api';
- 
- export const deadlineKeys = {
-   all: ['deadlines'] as const,
--  list: (matterId: string, page: number, pageSize: number) =>
--    [...deadlineKeys.all, 'list', matterId, page, pageSize] as const,
-+  list: (matterId: string, sort: DeadlineListQuery['sort'], page: number, pageSize: number) =>
-+    [...deadlineKeys.all, 'list', matterId, sort, page, pageSize] as const,
- };
- 
--export const useDeadlines = (matterId: string | undefined, page: number, pageSize = 10) =>
-+export const useDeadlines = (
-+  matterId: string | undefined,
-+  sort: DeadlineListQuery['sort'],
-+  page: number,
-+  pageSize = 10,
-+) =>
-   useQuery({
--    queryKey: deadlineKeys.list(matterId ?? '', page, pageSize),
--    queryFn: () => fetchDeadlines({ matterId: matterId!, page, pageSize }),
-+    queryKey: deadlineKeys.list(matterId ?? '', sort, page, pageSize),
-+    queryFn: () => fetchDeadlines({ matterId: matterId!, sort, page, pageSize }),
-     enabled: matterId !== undefined,
-   });
- 
-diff --git a/apps/web/src/mocks/handlers.ts b/apps/web/src/mocks/handlers.ts
-index 5ef619d..08d8a05 100644
---- a/apps/web/src/mocks/handlers.ts
-+++ b/apps/web/src/mocks/handlers.ts
-@@ -119,6 +119,7 @@ const deadlines: Deadline[] = Array.from({ length: 12 }, (_, i) => ({
-   matterId: matters[0]!.id,
-   title: `Deadline ${i + 1}`,
-   dueDate: '2026-03-07',
-+  priority: 'normal',
-   createdAt: '2026-01-01T00:00:00.000Z',
-   updatedAt: '2026-01-01T00:00:00.000Z',
- }));
-@@ -138,9 +139,11 @@ export const deadlinesHandlers = [
-     });
-   }),
-   http.post('/api/deadlines', async ({ request }) => {
--    const input = (await request.json()) as { matterId: string; title: string; dueDate: string };
-+    const input = (await request.json()) as Pick<Deadline, 'matterId' | 'title' | 'dueDate'> &
-+      Partial<Pick<Deadline, 'priority'>>;
-     const deadline: Deadline = {
-       id: crypto.randomUUID(),
-+      priority: 'normal',
-       ...input,
-       createdAt: new Date().toISOString(),
-       updatedAt: new Date().toISOString(),
-diff --git a/packages/contracts/src/deadlines.ts b/packages/contracts/src/deadlines.ts
-index 1486182..1b5f681 100644
---- a/packages/contracts/src/deadlines.ts
-+++ b/packages/contracts/src/deadlines.ts
-@@ -1,11 +1,14 @@
+   it('edits a party: members and admins can, viewers cannot', async () => {
+     const created = await request(app).post('/api/parties').set(admin).send(party());
+     const path = `/api/parties/${created.body.id}`;
+diff --git a/apps/api/src/modules/parties/parties.routes.ts b/apps/api/src/modules/parties/parties.routes.ts
+index a2b773a..491e4f3 100644
+--- a/apps/api/src/modules/parties/parties.routes.ts
++++ b/apps/api/src/modules/parties/parties.routes.ts
+@@ -1,68 +1,30 @@
+-import { PartyIdParam, UpdatePartyInput } from '@base/contracts';
++import { CreatePartyInput, PartyIdParam, PartyListQuery, UpdatePartyInput } from '@base/contracts';
+ import { Router } from 'express';
  import { z } from 'zod';
- import { PaginationQuerySchema, paginated } from './common';
+ import { requireAccess } from '../../auth/require-access';
+ import { requireAuth } from '../../auth/require-auth';
+ import { db } from '../../db/knex';
+-import { AppError, notFound } from '../../http/errors';
+-import { logger } from '../../logging/logger';
++import { AppError } from '../../http/errors';
+ import * as service from './parties.service';
  
-+export const DeadlinePrioritySchema = z.enum(['low', 'normal', 'high']);
+ export const partiesRouter = Router();
+ 
+-const listQuery = z.object({ matterId: z.string().uuid() });
+ const idParam = z.object({ id: z.string().uuid() });
+-const newParty = z.object({
+-  matterId: z.string().uuid(),
+-  name: z.string().trim().min(1).max(200),
+-  role: z.enum(['client', 'opposing', 'witness', 'counsel', 'other']),
+-  email: z.string().trim().email().max(200),
+-  phone: z.string().trim().min(1).max(50).optional(),
+-});
+ 
+-const present = (row: any) => ({
+-  id: row.id,
+-  matterId: row.matter_id,
+-  name: row.name,
+-  role: row.role,
+-  email: row.email,
+-  phone: row.phone,
+-  createdAt: row.created_at.toISOString(),
+-});
++const actor = (req: Express.Request) => ({ tenantId: req.tenantId!, actorId: req.user!.id });
+ 
+-partiesRouter.get('/', requireAuth, async (req, res) => {
+-  const { matterId } = listQuery.parse(req.query);
+-  const rows = await db('parties')
+-    .where({ tenant_id: req.tenantId, matter_id: matterId })
+-    .orderBy('created_at', 'desc');
+-  res.json(rows.map(present));
++partiesRouter.get('/', requireAuth, requireAccess('parties:read'), async (req, res) => {
++  res.json(await service.listParties(req.tenantId!, PartyListQuery.parse(req.query)));
+ });
+ 
+-partiesRouter.post('/', requireAuth, async (req, res) => {
+-  const input = newParty.parse(req.body);
+-  const matter = await db('matters')
+-    .where({ id: input.matterId, tenant_id: req.tenantId })
+-    .whereNull('deleted_at')
+-    .first('id');
+-  if (!matter) throw notFound('Matter');
+-  const [row] = await db('parties')
+-    .insert({
+-      tenant_id: req.tenantId,
+-      matter_id: input.matterId,
+-      name: input.name,
+-      role: input.role,
+-      email: input.email,
+-      phone: input.phone ?? null,
+-    })
+-    .returning('*');
+-  logger.info('party_created', { partyId: row.id, email: row.email });
+-  res.status(201).json(present(row));
++partiesRouter.post('/', requireAuth, requireAccess('parties:create'), async (req, res) => {
++  const input = CreatePartyInput.parse(req.body);
++  res.status(201).json(await service.createParty(actor(req), input));
+ });
+ 
+ partiesRouter.patch('/:id', requireAuth, requireAccess('parties:update'), async (req, res) => {
+   const input = UpdatePartyInput.parse(req.body);
+-  const actor = { tenantId: req.tenantId!, actorId: req.user!.id };
+-  res.json(await service.updateParty(actor, PartyIdParam.parse(req.params).id, input));
++  res.json(await service.updateParty(actor(req), PartyIdParam.parse(req.params).id, input));
+ });
+ 
+ partiesRouter.delete('/:id', requireAuth, async (req, res) => {
+diff --git a/apps/api/src/modules/parties/parties.service.test.ts b/apps/api/src/modules/parties/parties.service.test.ts
+index 5d89ddb..f215017 100644
+--- a/apps/api/src/modules/parties/parties.service.test.ts
++++ b/apps/api/src/modules/parties/parties.service.test.ts
+@@ -2,51 +2,59 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
+ import * as service from './parties.service';
+ 
+-async function insertParty(tenantId: string) {
+-  const [matter] = await db('matters')
+-    .insert({ tenant_id: tenantId, title: 'Matter', client_name: 'Initech' })
+-    .returning('id');
+-  const [row] = await db('parties')
+-    .insert({
+-      tenant_id: tenantId,
+-      matter_id: matter.id,
+-      name: 'Dana Whitfield',
+-      role: 'witness',
+-      email: 'dana@example.test',
+-    })
+-    .returning('*');
+-  return row.id as string;
+-}
+-
+ describe('parties service', () => {
+   let actor: { tenantId: string; actorId: string };
++  let matterId: string;
+ 
+   beforeEach(async () => {
+     await resetDb();
+     const tenantId = await createTenant();
+     actor = { tenantId, actorId: await createMember(tenantId) };
++    matterId = (await mattersRepository.insert(db, tenantId, { title: 'M', clientName: 'C' })).id;
+   });
+ 
+-  it('updates a party and writes one audit row', async () => {
+-    const id = await insertParty(actor.tenantId);
+-    const updated = await service.updateParty(actor, id, { name: 'Dana W.' });
+-    expect(updated).toMatchObject({ id, name: 'Dana W.' });
+-    const audit = await db('audit_log').where({ entity_id: id });
++  const input = () => ({ matterId, name: 'Dana Whitfield', role: 'witness' as const, email: 'dana@example.test' });
 +
- export const DeadlineSchema = z.object({
-   id: z.uuid(),
-   matterId: z.uuid(),
-   title: z.string(),
-   dueDate: z.string(),
-+  priority: DeadlinePrioritySchema,
-   createdAt: z.string(),
-   updatedAt: z.string(),
- });
-@@ -15,6 +18,7 @@ export const CreateDeadlineInput = z.object({
-   matterId: z.uuid(),
-   title: z.string().trim().min(1).max(200),
-   dueDate: z.iso.date(),
-+  priority: DeadlinePrioritySchema.optional(),
- });
- export type CreateDeadlineInput = z.infer<typeof CreateDeadlineInput>;
++  it('creates a party and one audit row', async () => {
++    const party = await service.createParty(actor, { ...input(), notes: 'Call after 5pm' });
++    expect(party).toMatchObject({ matterId, notes: 'Call after 5pm' });
++    const audit = await db('audit_log').where({ entity_id: party.id });
+     expect(audit).toHaveLength(1);
+-    expect(audit[0]).toMatchObject({ action: 'update', entity: 'party', actor_id: actor.actorId });
++    expect(audit[0]).toMatchObject({ action: 'create', entity: 'party', actor_id: actor.actorId });
+   });
  
-@@ -22,12 +26,18 @@ export const UpdateDeadlineInput = z
+-  it('reports not found for unknown ids', async () => {
+-    await expect(service.updateParty(actor, randomUUID(), { name: 'Z' })).rejects.toMatchObject({
++  it('refuses a matter that is not in the tenant and creates nothing', async () => {
++    await expect(service.createParty(actor, { ...input(), matterId: randomUUID() })).rejects.toMatchObject({
+       status: 404,
++      message: 'Matter not found',
+     });
++    expect(await db('parties')).toHaveLength(0);
++  });
++
++  it('updates a party and audits it', async () => {
++    const party = await service.createParty(actor, input());
++    const updated = await service.updateParty(actor, party.id, { name: 'Dana W.', notes: 'Updated' });
++    expect(updated).toMatchObject({ name: 'Dana W.', notes: 'Updated' });
++    expect(await db('audit_log').where({ action: 'update', entity_id: party.id })).toHaveLength(1);
++  });
++
++  it('reports not found for unknown ids', async () => {
++    await expect(service.updateParty(actor, randomUUID(), { name: 'Z' })).rejects.toMatchObject({ status: 404 });
++  });
++
++  it('rolls back everything when the audit write fails', async () => {
++    await expect(service.createParty({ ...actor, actorId: randomUUID() }, input())).rejects.toThrow();
++    expect(await db('parties')).toHaveLength(0);
+   });
+ 
+-  it('rolls back the update when the audit write fails', async () => {
+-    const id = await insertParty(actor.tenantId);
+-    await expect(service.updateParty({ ...actor, actorId: randomUUID() }, id, { name: 'Z' })).rejects.toThrow();
+-    expect(await db('parties').where({ id }).first()).toMatchObject({ name: 'Dana Whitfield' });
++  it('lists a page with totals', async () => {
++    await service.createParty(actor, input());
++    await service.createParty(actor, input());
++    const result = await service.listParties(actor.tenantId, { matterId, page: 1, pageSize: 1 });
++    expect(result).toMatchObject({ page: 1, pageSize: 1, total: 2 });
++    expect(result.items).toHaveLength(1);
+   });
+ });
+diff --git a/apps/api/src/modules/parties/parties.service.ts b/apps/api/src/modules/parties/parties.service.ts
+index dac8965..193a4fa 100644
+--- a/apps/api/src/modules/parties/parties.service.ts
++++ b/apps/api/src/modules/parties/parties.service.ts
+@@ -1,12 +1,32 @@
+-import type { UpdatePartyInput } from '@base/contracts';
++import type { CreatePartyInput, PartyListQuery, UpdatePartyInput } from '@base/contracts';
+ import { recordAudit } from '../../audit/audit-log';
+ import { db } from '../../db/knex';
+ import { notFound } from '../../http/errors';
++import { parsePagination, toPage } from '../../http/pagination';
+ import { logger } from '../../logging/logger';
++import * as mattersRepository from '../matters/matters.repository';
+ import * as repository from './parties.repository';
+ 
+ export type Actor = { tenantId: string; actorId: string };
+ 
++export async function listParties(tenantId: string, query: PartyListQuery) {
++  const page = parsePagination(query);
++  const { items, total } = await repository.list(db, tenantId, query.matterId, page);
++  return toPage(items, total, page);
++}
++
++export function createParty(actor: Actor, input: CreatePartyInput) {
++  return db.transaction(async (trx) => {
++    if (!(await mattersRepository.findById(trx, actor.tenantId, input.matterId))) {
++      throw notFound('Matter');
++    }
++    const party = await repository.insert(trx, actor.tenantId, input);
++    await recordAudit(trx, { ...actor, action: 'create', entity: 'party', entityId: party.id });
++    logger.info('party_created', { partyId: party.id, matterId: party.matterId });
++    return party;
++  });
++}
++
+ export function updateParty(actor: Actor, id: string, input: UpdatePartyInput) {
+   return db.transaction(async (trx) => {
+     const party = await repository.update(trx, actor.tenantId, id, input);
+diff --git a/apps/web/src/features/parties/PartiesPage.tsx b/apps/web/src/features/parties/PartiesPage.tsx
+index d40ff54..bb93662 100644
+--- a/apps/web/src/features/parties/PartiesPage.tsx
++++ b/apps/web/src/features/parties/PartiesPage.tsx
+@@ -25,9 +25,9 @@ export function PartiesPage() {
+   }, []);
+ 
+   const load = (id: string) =>
+-    fetch(`/api/parties?matterId=${id}`, { headers: authHeaders() })
++    fetch(`/api/parties?matterId=${id}&pageSize=100`, { headers: authHeaders() })
+       .then((res) => res.json())
+-      .then(setParties)
++      .then((page) => setParties(page.items))
+       .catch(() => setError(true));
+ 
+   useEffect(() => {
+diff --git a/packages/contracts/src/parties.ts b/packages/contracts/src/parties.ts
+index 4dbe956..8b9d6e7 100644
+--- a/packages/contracts/src/parties.ts
++++ b/packages/contracts/src/parties.ts
+@@ -1,4 +1,5 @@
+ import { z } from 'zod';
++import { PaginationQuerySchema, paginated } from './common';
+ 
+ export const PartyRoleSchema = z.enum(['client', 'opposing', 'witness', 'counsel', 'other']);
+ 
+@@ -9,19 +10,41 @@ export const PartySchema = z.object({
+   role: PartyRoleSchema,
+   email: z.string(),
+   phone: z.string().nullable(),
++  notes: z.string().nullable(),
+   createdAt: z.string(),
+ });
+ export type Party = z.infer<typeof PartySchema>;
+ 
++const NameField = z.string().trim().min(1).max(200);
++const EmailField = z.string().trim().pipe(z.email().max(200));
++const PhoneField = z.string().trim().min(1).max(50);
++const NotesField = z.string().trim().min(1).max(2000);
++
++export const CreatePartyInput = z.object({
++  matterId: z.uuid(),
++  name: NameField,
++  role: PartyRoleSchema,
++  email: EmailField,
++  phone: PhoneField.optional(),
++  notes: NotesField.optional(),
++});
++export type CreatePartyInput = z.infer<typeof CreatePartyInput>;
++
+ export const UpdatePartyInput = z
    .object({
-     title: z.string().trim().min(1).max(200),
-     dueDate: z.iso.date(),
-+    priority: DeadlinePrioritySchema,
+-    name: z.string().trim().min(1).max(200),
++    name: NameField,
+     role: PartyRoleSchema,
+-    email: z.string().trim().pipe(z.email().max(200)),
+-    phone: z.string().trim().min(1).max(50).nullable(),
++    email: EmailField,
++    phone: PhoneField.nullable(),
++    notes: NotesField.nullable(),
    })
    .partial()
    .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
- export type UpdateDeadlineInput = z.infer<typeof UpdateDeadlineInput>;
+ export type UpdatePartyInput = z.infer<typeof UpdatePartyInput>;
  
--export const DeadlineListQuery = PaginationQuerySchema.extend({ matterId: z.uuid() });
-+export const DeadlineSortSchema = z.enum(['dueDate', 'priority']);
++export const PartyListQuery = PaginationQuerySchema.extend({ matterId: z.uuid() });
++export type PartyListQuery = z.infer<typeof PartyListQuery>;
 +
-+export const DeadlineListQuery = PaginationQuerySchema.extend({
-+  matterId: z.uuid(),
-+  sort: DeadlineSortSchema.default('dueDate'),
-+});
- export type DeadlineListQuery = z.infer<typeof DeadlineListQuery>;
- 
- export const DeadlinePageSchema = paginated(DeadlineSchema);
++export const PartyPageSchema = paginated(PartySchema);
++
+ export const PartyIdParam = z.object({ id: z.uuid() });

@@ -17,9 +17,9 @@ export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart
 const STAMP = '2026-01-01T00:00:00.000Z';
 export const base = (id: string) => ({ id, createdAt: STAMP, updatedAt: STAMP });
 
-// Until T15 the app shows M/D/YYYY, from T15 on YYYY-MM-DD.
+// Until T18 the app shows M/D/YYYY, from T18 on YYYY-MM-DD.
 export const shown = (iso: string) => {
-  if (TASK >= 15) return iso;
+  if (TASK >= 18) return iso;
   const [y, m, d] = iso.split('-');
   return `${Number(m)}/${Number(d)}/${y}`;
 };

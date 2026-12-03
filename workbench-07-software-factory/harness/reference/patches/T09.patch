@@ -1,183 +1,131 @@
-diff --git a/apps/api/src/modules/time-entries/time-entries.repository.test.ts b/apps/api/src/modules/time-entries/time-entries.repository.test.ts
-index bbccfd3..484e8d7 100644
---- a/apps/api/src/modules/time-entries/time-entries.repository.test.ts
-+++ b/apps/api/src/modules/time-entries/time-entries.repository.test.ts
-@@ -39,6 +39,18 @@ describe('time entries repository', () => {
-     expect(result.total).toBe(2);
-   });
- 
-+  it('lists every entry of a matter oldest day first for export, inside the tenant', async () => {
-+    const late = await repository.insert(db, tenantId, input('2026-05-01'));
-+    const early = await repository.insert(db, tenantId, input('2026-04-01'));
-+    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
-+    await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
-+    expect((await repository.listAllForMatter(db, tenantId, matterId)).map((e) => e.id)).toEqual([
-+      early.id,
-+      late.id,
-+    ]);
-+    expect(await repository.listAllForMatter(db, tenantId, foreign.id)).toEqual([]);
-+  });
+diff --git a/apps/web/src/App.test.tsx b/apps/web/src/App.test.tsx
+new file mode 100644
+index 0000000..801c471
+--- /dev/null
++++ b/apps/web/src/App.test.tsx
+@@ -0,0 +1,34 @@
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import { render, screen } from '@testing-library/react';
++import { http, HttpResponse } from 'msw';
++import { describe, expect, it } from 'vitest';
++import { server } from './mocks/server';
++import { App } from './App';
 +
-   it('paginates and counts the full set', async () => {
-     for (let i = 1; i <= 3; i++) await repository.insert(db, tenantId, input(`2026-04-0${i}`));
-     const result = await repository.list(db, tenantId, matterId, { page: 2, pageSize: 2, offset: 2 });
-diff --git a/apps/api/src/modules/time-entries/time-entries.repository.ts b/apps/api/src/modules/time-entries/time-entries.repository.ts
-index 1d8654e..85d0436 100644
---- a/apps/api/src/modules/time-entries/time-entries.repository.ts
-+++ b/apps/api/src/modules/time-entries/time-entries.repository.ts
-@@ -39,6 +39,17 @@ export async function list(db: Executor, tenantId: string, matterId: string, pag
-   return { items: rows.map(toTimeEntry), total: Number(count) };
- }
- 
-+export async function listAllForMatter(db: Executor, tenantId: string, matterId: string) {
-+  const rows = (await scoped(db, TABLE, tenantId)
-+    .where('matter_id', matterId)
-+    .orderBy([
-+      { column: 'worked_on', order: 'asc' },
-+      { column: 'created_at', order: 'asc' },
-+      { column: 'id', order: 'asc' },
-+    ])) as TimeEntryRow[];
-+  return rows.map(toTimeEntry);
-+}
-+
- export async function findById(db: Executor, tenantId: string, id: string) {
-   const row = (await scoped(db, TABLE, tenantId).where('id', id).first()) as TimeEntryRow | undefined;
-   return row ? toTimeEntry(row) : undefined;
-diff --git a/apps/api/src/modules/time-entries/time-entries.routes.test.ts b/apps/api/src/modules/time-entries/time-entries.routes.test.ts
-index 21155f2..ead9e99 100644
---- a/apps/api/src/modules/time-entries/time-entries.routes.test.ts
-+++ b/apps/api/src/modules/time-entries/time-entries.routes.test.ts
-@@ -51,6 +51,26 @@ describe('time entries routes', () => {
-     });
-   });
- 
-+  it('exports the time entries of a matter as a CSV attachment', async () => {
-+    await request(app).post('/api/time-entries').set(admin).send(body('2026-03-07'));
-+    const res = await request(app).get(`/api/time-entries/export?matterId=${matterId}`).set(admin);
-+    expect(res.status).toBe(200);
-+    expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
-+    expect(res.headers['content-disposition']).toBe(`attachment; filename=time-entries-${matterId}.csv`);
-+    expect(res.text).toBe('workedOn,minutes,description\r\n2026-03-07,30,Draft motion\r\n');
-+  });
-+
-+  it('protects the export with auth, access, tenant scope and validation', async () => {
-+    const path = `/api/time-entries/export?matterId=${matterId}`;
-+    expect((await request(app).get(path)).status).toBe(401);
-+    expect((await request(app).get(path).set(authHeaders(randomUUID(), tenantId))).status).toBe(403);
-+    expect((await request(app).get(path).set(viewer)).status).toBe(200);
-+    const otherTenant = await createTenant();
-+    const other = authHeaders(await createMember(otherTenant, 'admin'), otherTenant);
-+    expect((await request(app).get(path).set(other)).status).toBe(404);
-+    expect((await request(app).get('/api/time-entries/export').set(admin)).status).toBe(400);
-+  });
-+
-   it('rejects invalid input and a missing matterId filter with the error envelope', async () => {
-     const bad = await request(app).post('/api/time-entries').set(admin).send({ ...body(), workedOn: '2026-13-40' });
-     expect(bad.status).toBe(400);
-diff --git a/apps/api/src/modules/time-entries/time-entries.routes.ts b/apps/api/src/modules/time-entries/time-entries.routes.ts
-index c110893..9520653 100644
---- a/apps/api/src/modules/time-entries/time-entries.routes.ts
-+++ b/apps/api/src/modules/time-entries/time-entries.routes.ts
-@@ -1,5 +1,6 @@
- import {
-   CreateTimeEntryInput,
-+  TimeEntryExportQuery,
-   TimeEntryIdParam,
-   TimeEntryListQuery,
-   UpdateTimeEntryInput,
-@@ -17,6 +18,14 @@ timeEntriesRouter.get('/', requireAuth, requireAccess('time-entries:read'), asyn
-   res.json(await service.listTimeEntries(req.tenantId!, TimeEntryListQuery.parse(req.query)));
- });
- 
-+timeEntriesRouter.get('/export', requireAuth, requireAccess('time-entries:read'), async (req, res) => {
-+  const { filename, csv } = await service.exportTimeEntriesCsv(
-+    req.tenantId!,
-+    TimeEntryExportQuery.parse(req.query),
++function renderApp() {
++  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  render(
++    <QueryClientProvider client={client}>
++      <App />
++    </QueryClientProvider>,
 +  );
-+  res.attachment(filename).send(csv);
-+});
-+
- timeEntriesRouter.post('/', requireAuth, requireAccess('time-entries:create'), async (req, res) => {
-   const input = CreateTimeEntryInput.parse(req.body);
-   res.status(201).json(await service.createTimeEntry(actor(req), input));
-diff --git a/apps/api/src/modules/time-entries/time-entries.service.test.ts b/apps/api/src/modules/time-entries/time-entries.service.test.ts
-index aa582ce..5c8413f 100644
---- a/apps/api/src/modules/time-entries/time-entries.service.test.ts
-+++ b/apps/api/src/modules/time-entries/time-entries.service.test.ts
-@@ -42,6 +42,27 @@ describe('time entries service', () => {
-     expect(await db('audit_log').where({ entity_id: timeEntry.id })).toHaveLength(3);
-   });
- 
-+  it('exports a matter as CSV with a header, quoting cells that need it', async () => {
-+    await service.createTimeEntry(actor, { ...input(), workedOn: '2026-03-08', description: 'Call, then "email"' });
-+    await service.createTimeEntry(actor, { ...input(), minutes: 45, workedOn: '2026-03-07' });
-+    const { filename, csv } = await service.exportTimeEntriesCsv(actor.tenantId, { matterId });
-+    expect(filename).toBe(`time-entries-${matterId}.csv`);
-+    expect(csv).toBe(
-+      'workedOn,minutes,description\r\n' +
-+        '2026-03-07,45,Draft motion\r\n' +
-+        '2026-03-08,30,"Call, then ""email"""\r\n',
-+    );
-+  });
-+
-+  it('exports only the header for a matter without entries and 404s for an unknown matter', async () => {
-+    expect((await service.exportTimeEntriesCsv(actor.tenantId, { matterId })).csv).toBe(
-+      'workedOn,minutes,description\r\n',
-+    );
-+    await expect(
-+      service.exportTimeEntriesCsv(actor.tenantId, { matterId: randomUUID() }),
-+    ).rejects.toMatchObject({ status: 404 });
-+  });
-+
-   it('rolls back everything when the audit write fails', async () => {
-     await expect(service.createTimeEntry({ ...actor, actorId: randomUUID() }, input())).rejects.toThrow();
-     expect(await db('time_entries')).toHaveLength(0);
-diff --git a/apps/api/src/modules/time-entries/time-entries.service.ts b/apps/api/src/modules/time-entries/time-entries.service.ts
-index 02fb6ba..9b43846 100644
---- a/apps/api/src/modules/time-entries/time-entries.service.ts
-+++ b/apps/api/src/modules/time-entries/time-entries.service.ts
-@@ -1,4 +1,9 @@
--import type { CreateTimeEntryInput, TimeEntryListQuery, UpdateTimeEntryInput } from '@base/contracts';
-+import type {
-+  CreateTimeEntryInput,
-+  TimeEntryExportQuery,
-+  TimeEntryListQuery,
-+  UpdateTimeEntryInput,
-+} from '@base/contracts';
- import { recordAudit } from '../../audit/audit-log';
- import { db } from '../../db/knex';
- import { notFound } from '../../http/errors';
-@@ -15,6 +20,19 @@ export async function listTimeEntries(tenantId: string, query: TimeEntryListQuer
-   return toPage(items, total, page);
- }
- 
-+const csvCell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
-+
-+export async function exportTimeEntriesCsv(tenantId: string, query: TimeEntryExportQuery) {
-+  if (!(await mattersRepository.findById(db, tenantId, query.matterId))) throw notFound('Matter');
-+  const entries = await repository.listAllForMatter(db, tenantId, query.matterId);
-+  const lines = [
-+    'workedOn,minutes,description',
-+    ...entries.map((e) => [e.workedOn, String(e.minutes), csvCell(e.description)].join(',')),
-+  ];
-+  logger.info('time_entries_exported', { matterId: query.matterId, rows: entries.length });
-+  return { filename: `time-entries-${query.matterId}.csv`, csv: lines.map((l) => `${l}\r\n`).join('') };
 +}
 +
- export function createTimeEntry(actor: Actor, input: CreateTimeEntryInput) {
-   return db.transaction(async (trx) => {
-     if (!(await mattersRepository.findById(trx, actor.tenantId, input.matterId))) {
-diff --git a/packages/contracts/src/time-entries.ts b/packages/contracts/src/time-entries.ts
-index 541513a..ad51ac5 100644
---- a/packages/contracts/src/time-entries.ts
-+++ b/packages/contracts/src/time-entries.ts
-@@ -36,6 +36,9 @@ export type UpdateTimeEntryInput = z.infer<typeof UpdateTimeEntryInput>;
- export const TimeEntryListQuery = PaginationQuerySchema.extend({ matterId: z.uuid() });
- export type TimeEntryListQuery = z.infer<typeof TimeEntryListQuery>;
- 
-+export const TimeEntryExportQuery = z.object({ matterId: z.uuid() });
-+export type TimeEntryExportQuery = z.infer<typeof TimeEntryExportQuery>;
++describe('App', () => {
++  it('shows the number of open matters next to the Matters nav label', async () => {
++    renderApp();
++    expect(await screen.findByRole('button', { name: 'Matters (12)' })).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Clients' })).toBeInTheDocument();
++  });
 +
- export const TimeEntryPageSchema = paginated(TimeEntrySchema);
++  it('counts only open matters', async () => {
++    server.use(
++      http.get('/api/matters', ({ request }) => {
++        const status = new URL(request.url).searchParams.get('status');
++        return HttpResponse.json({ items: [], page: 1, pageSize: 1, total: status === 'open' ? 3 : 99 });
++      }),
++    );
++    renderApp();
++    expect(await screen.findByRole('button', { name: 'Matters (3)' })).toBeInTheDocument();
++  });
++});
+diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
+index 8a41877..425a520 100644
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -3,6 +3,7 @@ import { ClientsPage } from './features/clients/ClientsPage';
+ import { DeadlinesPage } from './features/deadlines/DeadlinesPage';
+ import { DocumentsPage } from './features/documents/DocumentsPage';
+ import { MattersPage } from './features/matters/MattersPage';
++import { useOpenMattersCount } from './features/matters/queries';
+ import { PartiesPage } from './features/parties/PartiesPage';
+ import { TimeEntriesPage } from './features/time-entries/TimeEntriesPage';
  
- export const TimeEntryIdParam = z.object({ id: z.uuid() });
+@@ -17,13 +18,16 @@ const FEATURES: { id: string; label: string; page: ReactNode }[] = [
+ 
+ export function App() {
+   const [active, setActive] = useState(FEATURES[0]!.id);
++  const openMatters = useOpenMattersCount();
+   const feature = FEATURES.find((f) => f.id === active) ?? FEATURES[0]!;
++  const labelOf = (f: (typeof FEATURES)[number]) =>
++    f.id === 'matters' && openMatters.data !== undefined ? `${f.label} (${openMatters.data})` : f.label;
+   return (
+     <>
+       <nav aria-label="Features">
+         {FEATURES.map((f) => (
+           <button key={f.id} aria-current={f.id === active} onClick={() => setActive(f.id)}>
+-            {f.label}
++            {labelOf(f)}
+           </button>
+         ))}
+       </nav>
+diff --git a/apps/web/src/features/matters/api.ts b/apps/web/src/features/matters/api.ts
+index 26359c6..28f6900 100644
+--- a/apps/web/src/features/matters/api.ts
++++ b/apps/web/src/features/matters/api.ts
+@@ -15,8 +15,9 @@ async function request(path: string, init?: RequestInit) {
+   return res.json();
+ }
+ 
+-export async function fetchMatters(query: Pick<MatterListQuery, 'page' | 'pageSize'>) {
++export async function fetchMatters(query: Pick<MatterListQuery, 'page' | 'pageSize' | 'status'>) {
+   const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) });
++  if (query.status) params.set('status', query.status);
+   return MatterPageSchema.parse(await request(`/api/matters?${params}`));
+ }
+ 
+diff --git a/apps/web/src/features/matters/queries.ts b/apps/web/src/features/matters/queries.ts
+index 3d87e4b..10b5c47 100644
+--- a/apps/web/src/features/matters/queries.ts
++++ b/apps/web/src/features/matters/queries.ts
+@@ -5,6 +5,7 @@ import { fetchMatter, fetchMatters, postMatter } from './api';
+ export const matterKeys = {
+   all: ['matters'] as const,
+   list: (page: number, pageSize: number) => [...matterKeys.all, 'list', page, pageSize] as const,
++  openCount: () => [...matterKeys.all, 'open-count'] as const,
+   detail: (id: string) => [...matterKeys.all, 'detail', id] as const,
+ };
+ 
+@@ -14,6 +15,13 @@ export const useMatters = (page: number, pageSize = 10) =>
+     queryFn: () => fetchMatters({ page, pageSize }),
+   });
+ 
++export const useOpenMattersCount = () =>
++  useQuery({
++    queryKey: matterKeys.openCount(),
++    queryFn: () => fetchMatters({ page: 1, pageSize: 1, status: 'open' }),
++    select: (page) => page.total,
++  });
++
+ export const useMatter = (id: string) =>
+   useQuery({ queryKey: matterKeys.detail(id), queryFn: () => fetchMatter(id) });
+ 
+diff --git a/apps/web/src/mocks/handlers.ts b/apps/web/src/mocks/handlers.ts
+index 6083a2b..2018b6b 100644
+--- a/apps/web/src/mocks/handlers.ts
++++ b/apps/web/src/mocks/handlers.ts
+@@ -17,11 +17,13 @@ export const mattersHandlers = [
+     const url = new URL(request.url);
+     const page = Number(url.searchParams.get('page') ?? 1);
+     const pageSize = Number(url.searchParams.get('pageSize') ?? 10);
++    const status = url.searchParams.get('status');
++    const own = status ? matters.filter((m) => m.status === status) : matters;
+     return HttpResponse.json({
+-      items: matters.slice((page - 1) * pageSize, page * pageSize),
++      items: own.slice((page - 1) * pageSize, page * pageSize),
+       page,
+       pageSize,
+-      total: matters.length,
++      total: own.length,
+     });
+   }),
+   http.post('/api/matters', async ({ request }) => {

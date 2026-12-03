@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 2, A against D: SEQS sequences per arm (default 3) of all 18 tasks, one at a time, with
+# Phase 2, A against D: SEQS sequences per arm (default 3) of all 21 tasks, one at a time, with
 # the arm order alternating (A first on odd sequences, D first on even ones). MODEL comes from
 # the environment (default claude-opus-5-5). Sequential, never parallel. A finished sequence is
 # skipped; an unfinished one is left for you to move aside.

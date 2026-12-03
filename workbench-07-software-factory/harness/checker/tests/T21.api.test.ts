@@ -1,7 +1,7 @@
 import { crudSuite, describe, expect, expectError, expectInvalid, idsOf, it, makeWorld, newMatter, randomId } from './_support';
 
 crudSuite({
-  task: 'T18',
+  task: 'T21',
   name: 'to-dos',
   entity: 'Todo',
   path: '/api/todos',
@@ -19,7 +19,7 @@ crudSuite({
   invalidPatch: [{}, { title: '' }, { done: 'yes' }, { assigneeId: 'abc' }],
 });
 
-describe('T18 to-dos details', () => {
+describe('T21 to-dos details', () => {
   it('defaults done to false and assigneeId to null', async () => {
     const w = await makeWorld();
     const matter = await newMatter(w.admin);

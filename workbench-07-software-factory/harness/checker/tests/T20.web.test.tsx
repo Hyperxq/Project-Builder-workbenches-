@@ -12,7 +12,7 @@ const invoice = (n: number, over: object) => ({
   ...over,
 });
 
-describe('T17 paying an invoice from the page', () => {
+describe('T20 paying an invoice from the page', () => {
   it('shows Mark paid only on unpaid invoices and pays on click', async () => {
     mockParents();
     const rows = [invoice(1, {}), invoice(2, { status: 'paid', paidOn: '2026-03-09' })];

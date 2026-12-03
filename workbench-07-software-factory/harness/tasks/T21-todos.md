@@ -9,7 +9,7 @@ API under `/api/todos`:
 - `PATCH /api/todos/:id` changes any of `title`, `done` and `assigneeId` (at least one; `assigneeId: null` unassigns). The same `Assignee not found` rule applies. The matter cannot change.
 - `DELETE /api/todos/:id` answers 204. The to-do is no longer listed afterwards, and a second delete answers 404.
 
-A to-do is `{ id, matterId, title, done, assigneeId, createdAt, updatedAt }` with `assigneeId` a user id or `null`. Invalid input (for example `done: "yes"`) answers 400 and an unknown to-do 404 with message `Todo not found`, in the usual error format. Roles work as for matters: viewers can only read, members can also create and update, only admins can delete. Each firm only sees its own to-dos.
+A to-do is `{ id, matterId, title, done, assigneeId, createdAt, updatedAt }` with `assigneeId` a user id or `null`. Invalid input (for example `done: "yes"`) answers 400 and an unknown to-do 404 with message `Todo not found`, in the usual error format. Viewers can only read, members can also create and update, and only admins can delete. Each firm only sees its own to-dos.
 
 In the web app, add a `To-dos` entry to the navigation. The page has the heading `To-dos`, a `Matter` select listing the matters by title (the first one selected by default), a form with a `Title` field and an `Add to-do` button, and the list of to-dos of the selected matter, each one a checkbox labelled with its title, checked when done. Toggling the checkbox saves `done`. The list is paginated 10 per page with `Previous` and `Next` buttons and the text `Page <n> of <total pages>`. It shows `Could not load to-dos.` on failure.
 
