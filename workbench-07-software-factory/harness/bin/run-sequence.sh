@@ -6,7 +6,9 @@
 #   arm A  AGENTS.md and the canon only; the builder binary is removed
 #   arm D  the factory (harness/factory: generator, evaluation, pbuilder skill) is registered,
 #          and after each session the pipeline runs `builder validate`; error findings go back
-#          to the agent in a repair session, at most MAX_REPAIRS times
+#          to the agent in a repair session, at most MAX_REPAIRS times. When the last repair
+#          still leaves validate at exit 6, the task is escalated: <task>/escalated is written
+#          (a factory would hand it to a human) and the sequence goes on
 # After the last attempt the checker scores the task, and the diff is kept and committed.
 #
 #   MODEL        claude-opus-5-5     BUDGET_USD  10 per session     IMAGE  pb-wb07:0.29.0
@@ -119,6 +121,7 @@ for row in $(python3 -I -c 'import json,sys; print(" ".join(t["id"] + ":" + t["p
   prev=$(dx git rev-parse HEAD)
 
   attempt=1
+  code=0
   session "$dir/attempt-1" "$wb/harness/tasks/$prompt" "$task"
   if [[ $arm == D ]]; then
     while :; do
@@ -133,6 +136,10 @@ for row in $(python3 -I -c 'import json,sys; print(" ".join(t["id"] + ":" + t["p
     done
   fi
   echo "$attempt" > "$dir/attempts"
+  if [[ $arm == D && $code == 6 ]]; then
+    touch "$dir/escalated"
+    echo "$(date -u +%H:%M:%S) $task escalated after $((attempt - 1)) repair(s)"
+  fi
 
   dx git add -A
   dx git diff --cached --stat "$prev" > "$dir/diffstat.txt"

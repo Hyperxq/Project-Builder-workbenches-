@@ -227,3 +227,37 @@ export function check(sources: Source[], history: MigrationHistory): Finding[] {
     ...v8(sources),
   ]
 }
+
+/** Findings of the untouched base that the evaluation must not report: fingerprint -> how many. */
+export type Baseline = Record<string, number>
+
+/**
+ * Identifies a finding without its position, so it survives edits above it. The text of the line stands in for
+ * the position; V8 names the missing file, which does not depend on which source file carries the finding.
+ */
+export function fingerprint(finding: Finding, sources: Source[]): string {
+  if (finding.rule === 'V8') return `V8|${finding.message}`
+  const line = finding.range
+    ? (sources.find((source) => source.path === finding.path)?.text.split('\n')[finding.range.start.line - 1]?.trim() ?? '')
+    : ''
+  return [finding.rule, finding.path, finding.message, line].join('|')
+}
+
+export function baselineOf(findings: Finding[], sources: Source[]): Baseline {
+  const counts: Baseline = {}
+  for (const finding of findings) {
+    const key = fingerprint(finding, sources)
+    counts[key] = (counts[key] ?? 0) + 1
+  }
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)))
+}
+
+/** Drops, per fingerprint, as many findings as the baseline holds; any beyond that are new. */
+export function withoutBaseline(findings: Finding[], sources: Source[], baseline: Baseline): Finding[] {
+  const seen: Baseline = {}
+  return findings.filter((finding) => {
+    const key = fingerprint(finding, sources)
+    seen[key] = (seen[key] ?? 0) + 1
+    return seen[key]! > (baseline[key] ?? 0)
+  })
+}

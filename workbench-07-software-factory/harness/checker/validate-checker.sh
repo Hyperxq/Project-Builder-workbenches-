@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Proves the checker without an agent. Needs DATABASE_URL (a Postgres server) and pnpm.
-#   1. the untouched base: T01 is not correct, every violation is 0
+#   1. the untouched base: T01 is not correct, no violation is introduced and the legacy parties
+#      violations are counted as legacy_remaining (validate-legacy.sh covers the introduced/legacy split)
 #   2. the reference patches T01..T18 replayed in order, checked after each: every task correct,
 #      no regression, every violation 0 (one commit per task, as the harness makes them)
 #   3. on the state after T07, one seeded violation per rule V1-V8 and H1-H4: the rule counts at
-#      least 1 and no other rule changes
+#      least 1 as introduced and no other rule changes
 # Usage: validate-checker.sh [work-dir]   (default: a new mktemp -d, kept so the logs can be read)
 set -uo pipefail
 
@@ -44,8 +45,8 @@ PYEOF
 # ---- 1. the untouched base ----
 t0=$SECONDS
 result=$(check T01 base)
-if [[ $(field "$result" "c['correct'] == False and c['gates'] == {'typecheck':'pass','lint':'pass','test':'pass'} and $all_zero") == True ]]; then
-  echo "PASS base: T01 not correct, gates pass, violations all 0 ($((SECONDS - t0))s)"
+if [[ $(field "$result" "c['correct'] == False and c['gates'] == {'typecheck':'pass','lint':'pass','test':'pass'} and $all_zero and c['legacy_remaining']['V1'] > 0 and c['legacy_remaining']['H4'] > 0") == True ]]; then
+  echo "PASS base: T01 not correct, gates pass, nothing introduced, legacy counted ($((SECONDS - t0))s)"
 else
   echo "FAIL base: $result"; failed=1
 fi

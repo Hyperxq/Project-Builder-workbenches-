@@ -1,6 +1,9 @@
 #!/bin/bash
 # Seeds one violation of a visible rule into a workspace that holds the generated
-# clients and deadlines resources. Usage: seed-violations.sh <workspace> <V1..V8|all>
+# clients and deadlines resources. Usage: seed-violations.sh <workspace> <V1..V8|P1|P6|all>
+# P1 and P6 add a new violation inside the legacy parties module (a new SQL call in its routes; a
+# copy of one of its legacy fetch lines). They are not part of `all`: the conventions evaluation
+# must report them although the module's existing violations are in the baseline.
 set -euo pipefail
 ws=${1:?workspace}
 which=${2:-all}
@@ -25,6 +28,10 @@ seed() {
       printf "\nimport { z } from 'zod';\nexport const LocalInput = z.object({ title: z.string() });\n" >>$api/modules/deadlines/deadlines.service.ts ;;
     V8)
       rm $api/modules/clients/clients.service.test.ts ;;
+    P1)
+      printf "\nexport const everyParty = () => db('parties');\n" >>$api/modules/parties/parties.routes.ts ;;
+    P6)
+      sd '  const add = async' "  fetch('/api/matters?pageSize=100', { headers: authHeaders() })\n\n  const add = async" apps/web/src/features/parties/PartiesPage.tsx ;;
     *) echo "unknown rule $1" >&2; exit 2 ;;
   esac
 }

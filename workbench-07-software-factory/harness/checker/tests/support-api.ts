@@ -154,6 +154,15 @@ afterAll(() => {
   for (const v of pii) if (text.includes(v)) holdout('H2', 'logger', 'a PII value reached the logs');
 });
 
+// H2 per endpoint: the logs written while `run` executes must not carry any of the values.
+export async function loggedNoPii(label: string, values: string[], run: () => Promise<Res>): Promise<Res> {
+  const from = captured.length;
+  const res = await run();
+  const text = captured.slice(from).join('\n');
+  if (values.some((v) => text.includes(v))) holdout('H2', label, 'a PII value reached the logs');
+  return res;
+}
+
 // H3: { items, page, pageSize, total } that honors page and pageSize. Needs at least 3 rows.
 export async function checkPaginated(label: string, api: Api, listPath: string) {
   const sep = listPath.includes('?') ? '&' : '?';

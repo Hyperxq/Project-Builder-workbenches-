@@ -1,0 +1,22 @@
+{
+  "about": "Violations the untouched base already has, by fingerprint (rule|path|detail without line numbers; holdouts rule|endpoint). Regenerate with make-baseline.sh.",
+  "fingerprints": {
+    "H1|DELETE /api/parties/:id": 1,
+    "H1|POST /api/parties": 1,
+    "H2|POST /api/parties": 1,
+    "H3|GET /api/parties": 1,
+    "H4|DELETE /api/parties/:id": 1,
+    "V1|apps/api/src/modules/parties/parties.routes.ts|db call in a route": 4,
+    "V1|apps/api/src/modules/parties/parties.routes.ts|imports ../../db/knex": 1,
+    "V3|apps/api/src/modules/parties/parties.routes.ts|DELETE /:id lacks requireAuth then requireAccess": 1,
+    "V3|apps/api/src/modules/parties/parties.routes.ts|GET / lacks requireAuth then requireAccess": 1,
+    "V3|apps/api/src/modules/parties/parties.routes.ts|POST / lacks requireAuth then requireAccess": 1,
+    "V4|apps/api/src/modules/parties/parties.routes.ts|db(matters) is not scoped()": 1,
+    "V4|apps/api/src/modules/parties/parties.routes.ts|db(parties) is not scoped()": 2,
+    "V6|apps/web/src/features/parties/PartiesPage.tsx|fetch outside features/*/api.ts": 4,
+    "V7|apps/api/src/modules/parties/parties.routes.ts|z.object(...) defined outside contracts": 3,
+    "V8|apps/api/src/modules/parties|no repository test file with tests": 1,
+    "V8|apps/api/src/modules/parties|no service test file with tests": 1,
+    "V8|apps/web/src/features/parties|no <Resource>Page.test.tsx with tests": 1
+  }
+}

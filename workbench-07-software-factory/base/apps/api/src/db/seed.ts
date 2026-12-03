@@ -46,4 +46,12 @@ const matters = [
 ];
 await db('matters').insert(matters).onConflict('id').ignore();
 
+const parties = [
+  { tenant_id: SEED.tenants.acme, matter_id: matters[0]!.id, name: 'Priya Raman', role: 'client', email: 'priya@initech.example.test', phone: '+1-555-0141' },
+  { tenant_id: SEED.tenants.acme, matter_id: matters[0]!.id, name: 'Tom Becker', role: 'counsel', email: 'tom@becker-law.example.test', phone: null },
+  { tenant_id: SEED.tenants.acme, matter_id: matters[1]!.id, name: 'Lena Ortiz', role: 'opposing', email: 'lena@umbrella.example.test', phone: '+1-555-0173' },
+  { tenant_id: SEED.tenants.globex, matter_id: matters[2]!.id, name: 'Sam Okoye', role: 'witness', email: 'sam@hooli.example.test', phone: null },
+];
+if ((await db('parties').count({ count: '*' }).first())?.count === '0') await db('parties').insert(parties);
+
 await db.destroy();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { runFactoryForTest } from '@pbuilder/sdk/testing'
-import { check, type Source } from '../conventions/rules.ts'
+import { baselineOf, check, withoutBaseline, type Source } from '../conventions/rules.ts'
 import { readWorkspace } from '../conventions/read-workspace.ts'
 import factory from './factory.ts'
 
@@ -89,7 +89,10 @@ describe('resource-slice', () => {
     const result = await run(DEADLINE)
     const generated: Source[] = [...result.tree.entries()].map(([path, text]) => ({ path, text }))
     const base = readWorkspace(process.cwd()).filter((s) => !generated.some((g) => g.path === s.path))
-    expect(check([...base, ...generated], {})).toEqual([])
+    const all = [...base, ...generated]
+    // The legacy parties module is the baseline; the generated code adds nothing to it.
+    const legacy = baselineOf(check(base, {}), base)
+    expect(withoutBaseline(check(all, {}), all, legacy)).toEqual([])
   })
 
   it('refuses bad input and writes nothing', async () => {

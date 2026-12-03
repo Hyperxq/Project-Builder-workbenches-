@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { readWorkspace } from './read-workspace.ts'
-import { check, type MigrationHistory, type Source } from './rules.ts'
+import { baselineOf, check, withoutBaseline, type MigrationHistory, type Source } from './rules.ts'
 
 const base = readWorkspace(process.cwd())
 const NONE: MigrationHistory = {}
@@ -8,14 +8,36 @@ const NONE: MigrationHistory = {}
 const edit = (path: string, change: (text: string) => string): Source[] =>
   base.map((source) => (source.path === path ? { ...source, text: change(source.text) } : source))
 
-const rules = (sources: Source[], history = NONE) => [...new Set(check(sources, history).map((f) => f.rule))].sort()
+// The legacy parties module breaks several rules; its findings are the baseline, as in the overlay.
+const baseline = baselineOf(check(base, NONE), base)
+const reported = (sources: Source[], history = NONE) => withoutBaseline(check(sources, history), sources, baseline)
+const rules = (sources: Source[], history = NONE) => [...new Set(reported(sources, history).map((f) => f.rule))].sort()
 
 const MATTERS = 'apps/api/src/modules/matters/matters'
 
 describe('conventions', () => {
-  it('reports nothing on the untouched base', () => {
+  it('finds the legacy parties module and reports nothing on the untouched base', () => {
     expect(base.length).toBeGreaterThan(30)
-    expect(check(base, NONE)).toEqual([])
+    const legacy = check(base, NONE)
+    expect([...new Set(legacy.map((f) => f.rule))].sort()).toEqual(['V1', 'V3', 'V6', 'V7', 'V8'])
+    expect(legacy.every((f) => /parties|Parties/.test(f.path + f.message))).toBe(true)
+    expect(reported(base)).toEqual([])
+  })
+
+  it('reports a new violation inside the legacy parties files, including a copy of a legacy line', () => {
+    const routes = 'apps/api/src/modules/parties/parties.routes.ts'
+    const page = 'apps/web/src/features/parties/PartiesPage.tsx'
+    expect(rules(edit(routes, (t) => `${t}\nexport const all = () => db('parties');\n`))).toEqual(['V1'])
+    expect(rules(edit(routes, (t) => `${t}\npartiesRouter.get('/count', requireAuth, async (_req, res) => {\n  res.json(0);\n});\n`))).toEqual(['V3'])
+    const duplicate = (t: string) => t.replace('\n  useEffect(() => {\n    if (matterId)', "\n  fetch('/api/matters?pageSize=100', { headers: authHeaders() })\n  useEffect(() => {\n    if (matterId)")
+    expect(rules(edit(page, duplicate))).toEqual(['V6'])
+    expect(reported(edit(page, duplicate))).toHaveLength(1)
+  })
+
+  it('stays quiet when legacy code is fixed or moves down the file', () => {
+    const routes = 'apps/api/src/modules/parties/parties.routes.ts'
+    expect(rules(edit(routes, (t) => `// a comment that shifts every line\n${t}`))).toEqual([])
+    expect(rules(edit(routes, (t) => t.replace("partiesRouter.get('/', requireAuth, ", "partiesRouter.get('/', requireAuth, requireAccess('parties:read'), ")))).toEqual([])
   })
 
   it('V1: a route that imports the db or a repository', () => {
@@ -83,12 +105,11 @@ describe('conventions', () => {
   })
 
   it('never reports the holdout rules and names the generator as the fix', () => {
-    const findings = check(
+    const findings = reported(
       edit(`${MATTERS}.service.ts`, (t) => t.replace("await recordAudit(trx, { ...actor, action: 'create', entity: 'matter', entityId: matter.id });", '')),
-      NONE,
     )
     expect(findings).toEqual([])
-    const v8 = check(base.filter((s) => s.path !== `${MATTERS}.service.test.ts`), NONE)
+    const v8 = reported(base.filter((s) => s.path !== `${MATTERS}.service.test.ts`))
     expect(v8[0]).toMatchObject({ rule: 'V8', severity: 'error', fix: { schematic: 'default:resource-slice' } })
     expect(v8[0]!.path).toStartWith('apps/api/src/modules/matters/')
   })

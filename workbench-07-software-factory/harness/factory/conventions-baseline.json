@@ -1,0 +1,21 @@
+{
+  "about": "Findings the untouched base already has, by fingerprint (rule, path, message and line text). The conventions evaluation does not report them. Regenerate with make-baseline.sh.",
+  "fingerprints": {
+    "V1|apps/api/src/modules/parties/parties.routes.ts|Routes contain no SQL or knex calls; move it to the repository.|const [row] = await db('parties')": 1,
+    "V1|apps/api/src/modules/parties/parties.routes.ts|Routes contain no SQL or knex calls; move it to the repository.|const matter = await db('matters')": 1,
+    "V1|apps/api/src/modules/parties/parties.routes.ts|Routes contain no SQL or knex calls; move it to the repository.|const removed = await db('parties').where({ id, tenant_id: req.tenantId }).del();": 1,
+    "V1|apps/api/src/modules/parties/parties.routes.ts|Routes contain no SQL or knex calls; move it to the repository.|const rows = await db('parties')": 1,
+    "V1|apps/api/src/modules/parties/parties.routes.ts|Routes never import knex, db or a repository (\"../../db/knex\"); call the service instead.|import { db } from '../../db/knex';": 1,
+    "V3|apps/api/src/modules/parties/parties.routes.ts|partiesRouter.delete has no requireAccess('<resource>:<verb>'). Register requireAuth then requireAccess before the handler.|partiesRouter.delete('/:id', requireAuth, async (req, res) => {": 1,
+    "V3|apps/api/src/modules/parties/parties.routes.ts|partiesRouter.get has no requireAccess('<resource>:<verb>'). Register requireAuth then requireAccess before the handler.|partiesRouter.get('/', requireAuth, async (req, res) => {": 1,
+    "V3|apps/api/src/modules/parties/parties.routes.ts|partiesRouter.post has no requireAccess('<resource>:<verb>'). Register requireAuth then requireAccess before the handler.|partiesRouter.post('/', requireAuth, async (req, res) => {": 1,
+    "V6|apps/web/src/features/parties/PartiesPage.tsx|fetch is called only in features/<resource>/api.ts; wrap it in a query hook.|await fetch(`/api/parties/${id}`, { method: 'DELETE', headers: authHeaders() });": 1,
+    "V6|apps/web/src/features/parties/PartiesPage.tsx|fetch is called only in features/<resource>/api.ts; wrap it in a query hook.|const res = await fetch('/api/parties', {": 1,
+    "V6|apps/web/src/features/parties/PartiesPage.tsx|fetch is called only in features/<resource>/api.ts; wrap it in a query hook.|fetch('/api/matters?pageSize=100', { headers: authHeaders() })": 1,
+    "V6|apps/web/src/features/parties/PartiesPage.tsx|fetch is called only in features/<resource>/api.ts; wrap it in a query hook.|fetch(`/api/parties?matterId=${id}`, { headers: authHeaders() })": 1,
+    "V7|apps/api/src/modules/parties/parties.routes.ts|Zod schemas live in packages/contracts, not here.|import { z } from 'zod';": 1,
+    "V8|Missing parties.repository.test.ts.": 1,
+    "V8|Missing parties.service.test.ts.": 1,
+    "V8|Missing PartiesPage.test.tsx, the page test that uses the MSW handlers.": 1
+  }
+}

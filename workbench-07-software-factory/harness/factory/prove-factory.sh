@@ -1,6 +1,8 @@
 #!/bin/bash
 # End-to-end proof of the factory collection, with no agent: overlay it on the base,
-# generate resources, run the gates, and check the evaluation on seeded violations.
+# generate resources, run the gates, and check the evaluation on seeded violations. The base holds
+# a legacy module (parties) that breaks several rules; conventions-baseline.json makes the evaluation
+# ignore those findings and report only new ones.
 #
 #   BUILDER       builder CLI v0.29.0 or later (default: builder on PATH)
 #   DATABASE_URL  a Postgres server the API tests may create databases on
@@ -44,7 +46,7 @@ step "1. factory tests"
 fresh "$scratch/clean"
 (cd "$scratch/clean" && bun test schematics)
 
-step "2. validate on the untouched base: no findings, exit 0"
+step "2. validate on the untouched base plus the overlay (legacy parties and its baseline): no findings, exit 0"
 validate "$scratch/clean"
 [ "$code" -eq 0 ] || fail "exit $code on the untouched base"
 [ -z "$found" ] || fail "findings on the untouched base: $found"
@@ -77,6 +79,18 @@ for rule in V1 V2 V3 V4 V5 V6 V7 V8; do
   printf '%s\n' "$found" | rg -q "^$rule " || fail "$rule not reported, got: $found"
   printf '%s caught (%s finding(s))\n' "$rule" "$(printf '%s\n' "$found" | wc -l | tr -d ' ')"
 done
+
+step "6b. a new violation inside the legacy parties module is reported, its existing ones are not"
+for seed in P1 P6; do
+  rm -rf "$scratch/$seed" && cp -R "$scratch/gen" "$scratch/$seed"
+  "$here/seed-violations.sh" "$scratch/$seed" "$seed"
+  validate "$scratch/$seed"
+  [ "$code" -eq 6 ] || fail "$seed: exit $code, expected 6"
+  [ "$(printf '%s\n' "$found" | wc -l | tr -d ' ')" -eq 1 ] || fail "$seed: expected exactly one finding, got: $found"
+  printf '%s caught (%s)\n' "$seed" "$found"
+done
+printf '%s\n' "$found" | rg -q '^V6 apps/web/src/features/parties/PartiesPage.tsx' || fail "P6 not reported on PartiesPage.tsx, got: $found"
+printf '%s\n' "$(cd "$scratch/P1" && bld --output=json validate 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const f of JSON.parse(s).result.findings)console.log(f.rule,f.path)})')" | rg -q '^V1 apps/api/src/modules/parties/parties.routes.ts' || fail "P1 not reported on parties.routes.ts"
 
 step "7. the generator is selectable"
 (cd "$scratch/clean" && bld --output=json selection shortlist --job "add a resource") | rg -q '"name":"default:resource-slice"' || fail "shortlist does not list default:resource-slice"

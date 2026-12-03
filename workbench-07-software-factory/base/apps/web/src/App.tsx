@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { MattersPage } from './features/matters/MattersPage';
+import { PartiesPage } from './features/parties/PartiesPage';
 
 const FEATURES: { id: string; label: string; page: ReactNode }[] = [
   { id: 'matters', label: 'Matters', page: <MattersPage /> },
+  { id: 'parties', label: 'Parties', page: <PartiesPage /> },
 ];
 
 export function App() {

@@ -1,5 +1,7 @@
 // Static measurement of the visible rules V1-V8 on an AST. Usage: node rules.mjs <repo-dir>
-// Prints { violations: { V1: n, ... }, details: [{ rule, path, detail }], warnings: [] } as JSON.
+// Prints { violations: { V1: n, ... }, details: [{ rule, path, detail, fingerprint }], warnings: [] } as JSON.
+// A fingerprint is rule|path|detail with the line number left out, so it survives edits above the finding.
+// check-task.sh compares fingerprints with the ones of the untouched base (baseline.json next to the checker).
 // Written for the checker alone: it shares no code with the generator's `conventions` evaluation.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -24,7 +26,8 @@ const ts = loadTypescript();
 
 const details = [];
 const warnings = [];
-const add = (rule, path, detail) => details.push({ rule, path, detail });
+const add = (rule, path, detail) =>
+  details.push({ rule, path, detail, fingerprint: `${rule}|${path}|${detail.replace(/^line \d+: /, '')}` });
 
 // ---- files ----
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '__checker__', 'coverage', '.vite']);

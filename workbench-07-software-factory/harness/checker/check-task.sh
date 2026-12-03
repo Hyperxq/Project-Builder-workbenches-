@@ -3,7 +3,11 @@
 # Scores what an agent session left in the repository, then leaves the repository as it found it.
 #   gates        typecheck, lint, test of the repository itself
 #   hidden       the hidden tests of this task and of every earlier one (regressions = earlier ones failing)
-#   violations   V1-V8 measured statically, H1-H4 measured while the hidden API tests run
+#   violations   V1-V8 measured statically, H1-H4 measured while the hidden API tests run, counted only when
+#                their fingerprint is absent from the untouched base ($checker/baseline.json): violations introduced
+#   legacy_remaining  the same rules, counting the base's own violations still present. A legacy violation
+#                that is fixed leaves this count; it never counts as introduced.
+# CHECK_BASELINE=none counts everything as introduced (make-baseline.sh uses it); a path uses another baseline.
 # Needs DATABASE_URL (a Postgres server; the API tests create their own wb07_test database).
 # Writes <out-dir>/checks.json and prints the same object, on one line, to stdout.
 set -uo pipefail
@@ -42,6 +46,8 @@ ids=$(python3 -I -c 'import json,sys; print(" ".join(t["id"] for t in json.load(
 mkdir -p "$api_hidden" "$web_hidden"
 cp "$checker/tests/support-api.ts" "$api_hidden/_support.ts"
 cp "$checker/tests/support-web.tsx" "$web_hidden/_support.tsx"
+# Probes the legacy parties endpoints on every task: holdouts per endpoint, and that they still work.
+cp "$checker/tests/legacy-parties.api.test.ts" "$api_hidden/legacy-parties.test.ts"
 for id in $ids; do
   [[ -f $checker/tests/$id.api.test.ts ]] && cp "$checker/tests/$id.api.test.ts" "$api_hidden/$id.test.ts"
   [[ -f $checker/tests/$id.web.test.tsx ]] && cp "$checker/tests/$id.web.test.tsx" "$web_hidden/$id.test.tsx"
@@ -58,13 +64,20 @@ cleanup
 
 node "$checker/static/rules.mjs" "$repo" > "$out/static.json" 2> "$out/static.err" || echo '{"violations":{},"details":[],"warnings":["static rules crashed, see static.err"]}' > "$out/static.json"
 
-python3 -I - "$out" "$task" "$ids" "$typecheck" "$lint" "$test_run" <<'PYEOF'
+python3 -I - "$out" "$task" "$ids" "$typecheck" "$lint" "$test_run" "${CHECK_BASELINE:-$checker/baseline.json}" <<'PYEOF'
 import json, sys
+from collections import Counter
 from pathlib import Path
 
-out, task, ids, typecheck, lint, test_run = sys.argv[1:]
+out, task, ids, typecheck, lint, test_run, baseline_path = sys.argv[1:]
 out_dir = Path(out)
 ids = ids.split()
+
+def load_path(path):
+    try:
+        return json.loads(Path(path).read_text())["fingerprints"]
+    except (OSError, ValueError, KeyError):
+        sys.exit(f"baseline {path} unreadable: run make-baseline.sh or set CHECK_BASELINE=none")
 
 def load(name, default):
     try:
@@ -73,6 +86,7 @@ def load(name, default):
         return default
 
 # One verdict per task: every hidden test file of the task (API and web) must pass.
+# A file that is not a task (the legacy parties probe) failing counts as a regression under its own name.
 files = {}
 for report in ("hidden-api.json", "hidden-web.json"):
     for suite in load(report, {}).get("testResults", []):
@@ -81,10 +95,10 @@ for report in ("hidden-api.json", "hidden-web.json"):
         ok = suite.get("status") == "passed" and bool(results) and all(r["status"] == "passed" for r in results)
         files.setdefault(task_id, []).append(ok)
 hidden = {i: ("pass" if files.get(i) and all(files[i]) else "fail") for i in ids}
+legacy_probe = "pass" if files.get("legacy-parties") and all(files["legacy-parties"]) else "fail"
 
 static = load("static.json", {"violations": {}, "details": [], "warnings": []})
-violations = {f"V{n}": static["violations"].get(f"V{n}", 0) for n in range(1, 9)}
-details = list(static["details"])
+details = [{**d, "kind": "static"} for d in static["details"]]
 
 seen = set()
 holdout_rows = []
@@ -98,11 +112,23 @@ for line in holdout_file.read_text().splitlines() if holdout_file.exists() else 
     if key not in seen:
         seen.add(key)
         holdout_rows.append(row)
-for n in range(1, 5):
-    rule = f"H{n}"
-    rows = [r for r in holdout_rows if r["rule"] == rule]
-    violations[rule] = len(rows)
-    details += [{"rule": rule, "path": r["path"], "detail": r["detail"]} for r in rows]
+# A holdout is measured per endpoint, so its fingerprint leaves the detail out: a partly fixed endpoint is still the same finding.
+details += [
+    {"rule": r["rule"], "path": r["path"], "detail": r["detail"], "fingerprint": f"{r['rule']}|{r['path']}", "kind": "dynamic"}
+    for r in holdout_rows
+]
+
+# Violations introduced are the findings the untouched base does not have; the base's own that remain are legacy.
+baseline = Counter() if baseline_path == "none" else Counter(load_path(baseline_path))
+used = Counter()
+RULES = [f"V{n}" for n in range(1, 9)] + [f"H{n}" for n in range(1, 5)]
+violations = {r: 0 for r in RULES}
+legacy_remaining = {r: 0 for r in RULES}
+for d in details:
+    fp = d["fingerprint"]
+    used[fp] += 1
+    d["legacy"] = used[fp] <= baseline[fp]
+    (legacy_remaining if d["legacy"] else violations)[d["rule"]] += 1
 
 gates = {"typecheck": typecheck, "lint": lint, "test": test_run}
 checks = {
@@ -110,8 +136,11 @@ checks = {
     "correct": all(v == "pass" for v in gates.values()) and hidden.get(task) == "pass",
     "gates": gates,
     "hidden": hidden,
-    "regressions": sorted(i for i, v in hidden.items() if i != task and v != "pass"),
+    "regressions": sorted(
+        [i for i, v in hidden.items() if i != task and v != "pass"] + (["legacy-parties"] if legacy_probe != "pass" else [])
+    ),
     "violations": violations,
+    "legacy_remaining": legacy_remaining,
     "violation_details": details,
 }
 if static["warnings"]:

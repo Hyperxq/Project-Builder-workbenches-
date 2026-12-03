@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { glob } from '@pbuilder/sdk/commons'
 import type { Input, Result } from './schema.generated.ts'
-import { check, type MigrationHistory, type Source } from './rules.ts'
+import { check, withoutBaseline, type Baseline, type MigrationHistory, type Source } from './rules.ts'
 
 const MIGRATIONS = 'apps/api/src/db/migrations'
 
@@ -14,6 +15,15 @@ function git(args: string[]) {
     return execFileSync('git', ['-C', WORKSPACE, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   } catch {
     return ''
+  }
+}
+
+// Shipped with the factory overlay, next to project-builder.json. Without it every finding is reported.
+function baseline(): Baseline {
+  try {
+    return JSON.parse(readFileSync(resolve(WORKSPACE, 'conventions-baseline.json'), 'utf8')).fingerprints ?? {}
+  } catch {
+    return {}
   }
 }
 
@@ -34,5 +44,5 @@ export default async (_input: Input): Promise<Result> => {
     const text = await handle.read()
     if (text !== undefined) sources.push({ path: handle.path, text })
   }
-  return { items: check(sources, migrationHistory()) }
+  return { items: withoutBaseline(check(sources, migrationHistory()), sources, baseline()) }
 }

@@ -7,8 +7,10 @@ $HOME/pb-experiment/wb07/<phase>/runs). Each task of each finished sequence beco
 Arm D is recorded as `with-schematics` and arm A as `without-schematics`, the only arms the
 dashboard knows. Sweep ids are wb07-ladder-<model> (phase 1) and wb07-ad-seqN (phase 2).
 Cost, tokens and wall time sum the session and its repair sessions.
-<out-root>/results-drift.json lists, per sequence and task, the checker's violations, the
-repair count and the findings of every validate run, so the drift curve can be drawn.
+<out-root>/results-drift.json lists, per sequence and task, the violations introduced (fingerprints
+absent from the untouched base), the legacy violations still remaining, the repair count, whether
+the task was escalated (validate still at exit 6 after the last repair) and the findings of every
+validate run, so the drift curve can be drawn. Each scorecard carries the same under `drift`.
 """
 
 import json
@@ -93,6 +95,7 @@ for seq in sorted(p for p in RUNS.iterdir() if p.is_dir()):
         walls = [int((a / "wall_seconds").read_text()) for a in atts]
         validates = validate_runs(tdir)
         repairs = len(atts) - 1
+        escalated = (tdir / "escalated").exists()
         final_validate_ok = bool(validates) and validates[-1]["exit"] == 0
         started = datetime.fromtimestamp(os.stat(tdir).st_birthtime, timezone.utc)
         patch = (tdir / "diff.patch").read_text()
@@ -128,6 +131,12 @@ for seq in sorted(p for p in RUNS.iterdir() if p.is_dir()):
                 "session_id": first.get("session_id"),
             },
             "definition_of_done": {"first_attempt_pass": checks["correct"], "gates": gates},
+            "drift": {
+                "violations_introduced": checks["violations"],
+                "legacy_remaining": checks.get("legacy_remaining"),
+                "repairs": repairs if arm == "D" else None,
+                "escalated": escalated,
+            },
             "output": {"files_created": sum(1 for f in files if "\nnew file mode" in f.split("@@", 1)[0]), "loc_delta": added - removed},
         }
         stamp = started
@@ -149,8 +158,10 @@ for seq in sorted(p for p in RUNS.iterdir() if p.is_dir()):
                 "correct": checks["correct"],
                 "regressions": checks["regressions"],
                 "violations": checks["violations"],
+                "legacy_remaining": checks.get("legacy_remaining"),
                 "violation_details": checks.get("violation_details", []),
                 "repairs": repairs if arm == "D" else None,
+                "escalated": escalated,
                 "validate": validates,
             }
         )
