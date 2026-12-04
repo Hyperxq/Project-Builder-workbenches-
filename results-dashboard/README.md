@@ -13,6 +13,18 @@ Reruns of the same arm+batch supersede older attempts within a sweep;
 every recorded run still shows in the table. Design language: Vercel
 (`DESIGN.md`).
 
+## Observational workbenches
+
+A workbench with one condition and no arms, such as workbench 08, records
+no `bench.json`. Its checker writes one
+`<workbench>/results/<date>/<session>/verdict.json` per session instead. For a
+workbench with no scorecards and at least one verdict, the page shows the
+latest date's verdict per scenario: passed sessions over counted sessions,
+whether the scenario holds, and the failing predicates of each failing
+session. A session counts only when its task done check passed. A scenario
+holds when it passes in every counted session and at least two sessions
+counted, as workbench 08's `PROTOCOL.md` registers.
+
 ## Experiments
 
 Each workbench page opens with a lab notebook: hypothesis, conditions,

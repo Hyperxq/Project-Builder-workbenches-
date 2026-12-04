@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import leoUrl from './assets/leo.webp'
 import { WorkbenchSection } from './components/workbench-section'
 import { groupByWorkbench, loadRuns, loadWorkbenchMeta } from './lib/results'
+import { loadSessions } from './lib/verdicts'
 
 const workbenchNumber = (name: string) => name.match(/workbench-(\d+)/)?.[1] ?? '—'
 
@@ -9,6 +10,7 @@ export default function App() {
   const runs = useMemo(() => loadRuns(), [])
   const meta = useMemo(() => loadWorkbenchMeta(), [])
   const runsByWorkbench = useMemo(() => groupByWorkbench(runs), [runs])
+  const sessions = useMemo(() => loadSessions(), [])
   const workbenches = useMemo(
     () => [...new Set([...meta.keys(), ...runsByWorkbench.keys()])].sort(),
     [meta, runsByWorkbench],
@@ -69,7 +71,11 @@ export default function App() {
                   {navigationOpen && (
                     <span className="workbench-nav__copy">
                       <strong>{itemMeta?.title ?? name}</strong>
-                      <span>{runsByWorkbench.get(name)?.length ?? 0} recorded arm-batch runs</span>
+                      <span>
+                        {runsByWorkbench.has(name)
+                          ? `${runsByWorkbench.get(name)?.length} recorded arm-batch runs`
+                          : `${sessions.filter((session) => session.workbench === name).length} recorded sessions`}
+                      </span>
                     </span>
                   )}
                 </button>
@@ -84,6 +90,7 @@ export default function App() {
           key={selectedName}
           name={selectedName}
           runs={runsByWorkbench.get(selectedName) ?? []}
+          sessions={sessions.filter((session) => session.workbench === selectedName)}
           meta={selectedMeta}
           onCompare={(name) => setSelectedName(name)}
           availableWorkbenches={workbenches}

@@ -18,7 +18,9 @@ import {
   latestRuns,
   totalTokens,
 } from '../lib/results'
+import type { Session } from '../lib/verdicts'
 import { LabNotebook } from './lab-notebook'
+import { VerdictView } from './verdict-view'
 
 const ARM_LABEL: Record<Arm, string> = {
   'with-schematics': 'WITH SCHEMATICS',
@@ -424,12 +426,14 @@ function EvidenceTable({ runs }: { runs: Run[] }) {
 export function WorkbenchSection({
   name,
   runs,
+  sessions,
   meta,
   onCompare,
   availableWorkbenches,
 }: {
   name: string
   runs: Run[]
+  sessions: Session[]
   meta?: WorkbenchMeta
   onCompare: (name: string) => void
   availableWorkbenches: string[]
@@ -466,6 +470,10 @@ export function WorkbenchSection({
   const sweepLabel = activeSweep
     ? `${activeSweep[0].startsWith('legacy:') ? 'Legacy sweep' : activeSweep[0]} · ${formatSweepDate(activeSweep[1])}`
     : 'No execution selected'
+
+  if (runs.length === 0 && sessions.length > 0) {
+    return <VerdictView name={name} meta={meta} sessions={sessions} />
+  }
 
   if (runs.length === 0) {
     const banner = (

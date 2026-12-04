@@ -1159,3 +1159,15 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+.verdict-intro p + p {
+  margin-top: 12px;
+}
+
+.verdict-intro + .table-scroll {
+  margin-top: 24px;
+}
+
+.evidence-table td small + small {
+  margin-top: 4px;
+}
