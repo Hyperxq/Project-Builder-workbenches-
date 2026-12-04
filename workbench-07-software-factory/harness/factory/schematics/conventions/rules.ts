@@ -117,6 +117,11 @@ function v4(source: Source): Finding[] {
     }
     out.push(found('V4', source, match.index, 'Tenant tables are read, updated and deleted only through scoped(db, table, tenantId).', REGENERATE))
   }
+  // scoped() filters only its own table, so a joined tenant table reaches every tenant's rows.
+  for (const match of source.text.matchAll(/\.(?:join|leftJoin|rightJoin|innerJoin|fullOuterJoin|crossJoin)\(\s*['"`](\w+)/g)) {
+    if (NON_TENANT_TABLES.includes(match[1]!)) continue
+    out.push(found('V4', source, match.index, `Joining ${match[1]} bypasses scoped(); read it through scoped(db, '${match[1]}', tenantId) instead.`, REGENERATE))
+  }
   return out
 }
 

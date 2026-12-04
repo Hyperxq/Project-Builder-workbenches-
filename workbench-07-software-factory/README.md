@@ -1,6 +1,6 @@
 # Workbench 07: software factory drift
 
-**Status**: phase 0b (redesign of the base): the base, the 21 tasks, their reference solutions and the checker are built and proven without an agent. Phase 1 on the previous base showed a ceiling effect (every model clean in both arms), which is why the base changed. The paid runs come next.
+**Status**: phases 1, 2 and 3 have run. Phase 1 on the first base showed a ceiling effect (every model clean in both arms), so the base was redesigned (phase 0b) and the ladder ran again (phase 1b). The results of phases 2 and 3 are under [Results](#results).
 
 ## Thesis
 
@@ -148,6 +148,37 @@ Per task the results land in `<runs>/<sequence>/<task>/`: `attempt-N/` (stream, 
 
 All three run sequences one at a time and skip finished ones. Hypotheses are registered in `workbench.json` before the runs.
 
+## Results
+
+Both phases ran `claude-sonnet-5-5`, three sequences per arm of the 21 tasks. A violation counts once per sequence, from the task that introduced it, even when it stays in the code until the end.
+
+### Phase 2: A against D (CLI 0.29.0)
+
+| Arm | Correct tasks | Violations introduced | Repairs | Escalations | Cost per sequence |
+|---|---|---|---|---|---|
+| A | 63/63 | 2 (V4) | – | – | $3.04 |
+| D | 63/63 | 0 | 1 | 0 | $3.11 |
+
+Arm A wrote a `parties` query without `scoped()` in T05 and copied the same query into `clients` in T17, both in one sequence. Arm D's single repair fixed what `validate` reported.
+
+### Phase 3: interface (CLI 0.36.0)
+
+| Arm | Correct tasks | Violations introduced | Repairs | Cost per sequence | Turns per sequence | Factory calls per sequence | Skill reads per sequence |
+|---|---|---|---|---|---|---|---|
+| N | 63/63 | 1 | 0 | $2.87 | 217 | 98 shell | 0 |
+| D | 61/63 | 0 | 0 | $3.03 | 217 | 59 shell | 61 |
+| M | 61/63 | 1 | 2 | $2.95 | 209 | 27 MCP | 0 |
+| B | 63/63 | 2 | 0 | $3.00 | 215 | 26 MCP, 0 shell | 35 |
+
+The twelve sequences cost $35.55. What the runs show:
+
+- Correct tasks, cost and turns are close across the four arms. The interface changes how many calls reach the factory, and those calls are a small part of the cost.
+- Arm B had the CLI and the MCP server, and in all three sequences it called the factory only through MCP.
+- The four failed tasks are two cases where the agent ran the generator for T08 and then overwrote its page by copying the Deadlines feature, which left the heading `TimeEntries`. T18 then failed because T08 still failed. The generator output was correct both times.
+- Three of the four introduced violations are the same one: in T17 a repository joins `matters` onto a scoped query (`.join('matters')`), which reads another tenant's rows. The checker reported it and `validate` did not, because its V4 rule looked only at `db(...)` calls. It happened in arms N and B. The rule now also reports joins on tenant tables; every phase ran before that change.
+- The fourth is the holdout H1: an update to a party without an audit-log row, in arm M. `validate` does not check holdouts by design.
+- Both repairs, in arm M, fixed what `validate` reported (a V4 and a V7).
+
 ## How to run
 
 ```bash
@@ -186,7 +217,7 @@ Environment: `MODEL` (default `claude-opus-5-5`), `BUDGET_USD` per session (defa
 
 ## Limits
 
-- The evaluation is regex based, so it can miss a violation the checker measures. That gap is a result, not a defect to hide.
+- The evaluation is regex based, so it can miss a violation the checker measures. That gap is a result, not a defect to hide: phase 3 found one (joins on tenant tables), recorded under Results before the rule was changed.
 - Parties has no access check, so it does not enforce roles or membership: any authenticated user who names a tenant can use it. It never mixes data between tenants; the V3 finding is the missing check.
 - The baselines freeze the base's findings. An agent that rewrites a legacy line changes its fingerprint in the evaluation, which then reports it.
 - The generator takes a `parent` field without a foreign key or a tenant check on the parent.

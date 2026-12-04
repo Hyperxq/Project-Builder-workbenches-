@@ -72,6 +72,14 @@ describe('conventions', () => {
     expect(rules(edit(`${MATTERS}.service.ts`, (t) => `${t}\nexport const all = () => db('matters');\n`))).toEqual(['V4'])
   })
 
+  it('V4: a join that brings in a tenant table outside scoped()', () => {
+    const repo = `${MATTERS}.repository.ts`
+    const joined = (join: string) => `${'\n'}export const withMatter = (db: Executor, tenantId: string) =>\n  scoped(db, TABLE, tenantId).${join};\n`
+    expect(rules(edit(repo, (t) => `${t}${joined("join('matters', 'matters.id', 'x.matter_id')")}`))).toEqual(['V4'])
+    expect(rules(edit(repo, (t) => `${t}${joined("leftJoin('clients as c', 'c.id', 'x.client_id')")}`))).toEqual(['V4'])
+    expect(rules(edit(repo, (t) => `${t}${joined("join('users', 'users.id', 'x.user_id')")}`))).toEqual([])
+  })
+
   it('V5: an edited, deleted or out-of-order migration, and a badly named one', () => {
     const path = 'apps/api/src/db/migrations/20260101000004_create_matters.ts'
     const history: MigrationHistory = Object.fromEntries(base.filter((s) => s.path.includes('/db/migrations/')).map((s) => [s.path, s.text]))
