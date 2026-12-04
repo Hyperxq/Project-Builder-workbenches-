@@ -1685,3 +1685,59 @@ select {
   padding-left: 20px;
   color: var(--color-body);
 }
+
+/* Study type: a hypothesis test is violet and solid; an observation is neutral and dashed. */
+.card-group {
+  margin-top: 48px;
+}
+
+.card-group h2 span {
+  margin-left: 6px;
+  color: var(--color-mute);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.card-group .section-lead {
+  max-width: 780px;
+  margin: 8px 0 0;
+}
+
+.study-tag {
+  align-self: flex-start;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.study-tag--test {
+  background: var(--color-violet);
+  color: #ffffff;
+}
+
+.study-tag--observation {
+  border: 1px dashed var(--color-mute);
+  color: var(--color-body);
+}
+
+.q-card--observation {
+  border: 1px dashed var(--color-hairline-strong);
+  background: var(--color-canvas);
+}
+
+.q-card--observation:hover {
+  border-color: var(--color-mute);
+}
+
+.q-card--observation .q-card__hypothesis {
+  border-color: var(--color-hairline);
+  background: var(--color-canvas-soft);
+}
+
+.q-card--observation .q-card__hypothesis .mono-label {
+  color: var(--color-mute);
+}

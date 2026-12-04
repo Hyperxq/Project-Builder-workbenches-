@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { QuestionCard } from '../lib/questions'
-import { countLabel, routeHref, statusOf, versionChip } from '../lib/questions'
+import { countLabel, routeHref, statusOf, STUDY_LABEL, studyType, versionChip } from '../lib/questions'
 
 const STEPS = [
   { name: 'Scenario', text: 'A coding task an agent performs, the same in every run.' },
@@ -16,17 +16,32 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'supported', label: 'Supported' },
   { id: 'refuted', label: 'Not supported' },
-  { id: 'measured', label: 'Measured only' },
+  { id: 'measured', label: 'Observations' },
 ]
 
 const matches = (card: QuestionCard, filter: Filter) =>
-  filter === 'all' || (filter === 'measured' ? card.kind === 'measured' : card.status === filter)
+  filter === 'all' || (filter === 'measured' ? studyType(card) === 'observation' : card.status === filter)
+
+const GROUPS = [
+  {
+    type: 'test',
+    title: 'Hypothesis tests',
+    lead: 'A prediction with a threshold, registered before the runs. The scorecards decide whether it is supported.',
+  },
+  {
+    type: 'observation',
+    title: 'Observations',
+    lead: 'What changes when the agent works with Project Builder, measured with no pass or fail threshold. They report what happened and give no verdict.',
+  },
+] as const
 
 function Card({ card }: { card: QuestionCard }) {
   const status = statusOf(card)
+  const type = studyType(card)
   return (
     <li>
-      <a className="q-card" href={routeHref(card.name)}>
+      <a className={`q-card q-card--${type}`} href={routeHref(card.name)}>
+        <span className={`study-tag study-tag--${type}`}>{STUDY_LABEL[type]}</span>
         <span className="q-card__top">
           <span className="mono-label">
             WB{card.number} · {countLabel(card)}
@@ -87,7 +102,7 @@ export function QuestionMenu({ cards }: { cards: QuestionCard[] }) {
   return (
     <main className="page" id="main" tabIndex={-1}>
       <section className="menu-intro">
-        <h1>Each card is a question we tested with a hypothesis written before the runs.</h1>
+        <h1>Each card is a question we tested, with what we expected written before the runs.</h1>
         <p className="lead">
           A workbench puts one question about Project Builder to a coding agent. Each experiment on that question
           states a prediction first, then the runs measure it, and the verdict is computed from the recorded
@@ -120,11 +135,24 @@ export function QuestionMenu({ cards }: { cards: QuestionCard[] }) {
       </div>
 
       {visible.length ? (
-        <ul className="card-grid">
-          {visible.map((card) => (
-            <Card key={card.name} card={card} />
-          ))}
-        </ul>
+        GROUPS.map((group) => {
+          const cards = visible.filter((card) => studyType(card) === group.type)
+          return (
+            cards.length > 0 && (
+              <section key={group.type} className={`card-group card-group--${group.type}`} aria-labelledby={`group-${group.type}`}>
+                <h2 id={`group-${group.type}`}>
+                  {group.title} <span>{cards.length}</span>
+                </h2>
+                <p className="section-lead">{group.lead}</p>
+                <ul className="card-grid">
+                  {cards.map((card) => (
+                    <Card key={card.name} card={card} />
+                  ))}
+                </ul>
+              </section>
+            )
+          )
+        })
       ) : (
         <p className="empty-note">No question matches this filter.</p>
       )}

@@ -11,6 +11,8 @@ import {
   signedPct,
   STATUS_LABEL,
   statusOf,
+  STUDY_LABEL,
+  studyType,
   versionChip,
   versionLabel,
 } from '../lib/questions'
@@ -249,6 +251,7 @@ export function QuestionDetail({
         <h1>{card.question}</h1>
         {meta?.about && <p className="lead">{meta.about}</p>}
         <div className="chips">
+          <span className={`study-tag study-tag--${studyType(card)}`}>{STUDY_LABEL[studyType(card)]}</span>
           <span className={`status-chip tone--${status.tone}`}>{status.label}</span>
           {card.kind === 'hypothesis' && <span className="status-chip">{countLabel(card)}</span>}
         </div>

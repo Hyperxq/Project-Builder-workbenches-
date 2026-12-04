@@ -137,6 +137,12 @@ export function countLabel(card: QuestionCard) {
   return 'no data yet'
 }
 
+/** A test has a prediction with a threshold and a verdict; an observation measures what changes, with no threshold. */
+export const studyType = (card: QuestionCard): 'test' | 'observation' =>
+  card.kind === 'hypothesis' ? 'test' : 'observation'
+
+export const STUDY_LABEL = { test: 'Hypothesis test', observation: 'Observation' } as const
+
 export function statusOf(card: QuestionCard): { tone: string; label: string } {
   if (card.kind === 'observational' && card.scenarios)
     return { tone: 'observational', label: `${card.scenarios.holding} of ${card.scenarios.total} scenarios hold` }

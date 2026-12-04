@@ -9,6 +9,7 @@ import {
   readmeUrl,
   routeHref,
   statusOf,
+  studyType,
   versionLabel,
   versionRange,
 } from './questions'
@@ -241,6 +242,13 @@ describe('card labels', () => {
     const observed = questionCard(WB, meta(), [], [session('n1', '2026-12-04', true, true), session('n2', '2026-12-04', true, false)])
     expect(statusOf(observed).label).toBe('0 of 1 scenarios hold')
     expect(countLabel(observed)).toBe('2 sessions')
+  })
+
+  it('tells a hypothesis test from an observation', () => {
+    const runs = [run('with-schematics', 's1'), run('without-schematics', 's1')]
+    expect(studyType(questionCard(WB, meta({ experiments: [experiment('a', 's1')] }), runs, []))).toBe('test')
+    expect(studyType(questionCard(WB, meta(), runs, []))).toBe('observation')
+    expect(studyType(questionCard(WB, meta(), [], [session('n1', '2026-12-04', true, true)]))).toBe('observation')
   })
 })
 
