@@ -92,6 +92,16 @@ export function parseRun(path: string, bench: Bench, agentReport?: string): Run 
   }
 }
 
+export interface Phase {
+  id: string
+  title: string
+  versions?: { cli?: string; sdk?: string }
+  expected: string
+  findings: string[]
+  /** Repo-relative path, with an optional #anchor, of the document the findings come from. */
+  source: string
+}
+
 export interface WorkbenchMeta {
   title: string
   stack?: string
@@ -103,6 +113,11 @@ export interface WorkbenchMeta {
   /** Written by Daniel only; the dashboard never generates them. */
   takes?: { date: string; text: string }[]
   experiments?: Experiment[]
+  /**
+   * Runs of a descriptive study, oldest first: what was expected before the runs, with no threshold,
+   * and what they showed. No verdict is computed for them.
+   */
+  phases?: Phase[]
   /** Plain-language frame of an observational workbench, shown above its verdicts. */
   study?: {
     question: string

@@ -34,6 +34,11 @@ Every field below is optional, so older files still load.
   lists the commands with a copy button and links the README section named by
   `readme_anchor`. Add `"readme": "README.md"`, a path from the repository
   root, when the workbench is documented outside its own folder.
+- `phases`: the runs of a descriptive study with no pass or fail threshold, oldest
+  first: `{ "id", "title", "versions": { "cli", "sdk" }, "expected", "findings": ["..."], "source" }`.
+  `expected` is what the phase was expected to show before its runs, `findings` copies
+  what the source document reports, and `source` is a path from the repository root.
+  The page shows them as Measured and computes no verdict.
 - `takes`: `[{ "date": "2026-12-05", "text": "..." }]`, shown newest first
   under "Daniel's take". Only Daniel writes takes; the dashboard never
   generates them and shows an empty state when there are none.

@@ -31,7 +31,9 @@ function Card({ card }: { card: QuestionCard }) {
           <span className="mono-label">
             WB{card.number} · {countLabel(card)}
           </span>
-          {card.kind === 'hypothesis' && <span className="version-chip">{versionChip(card.versionRange)}</span>}
+          {(card.kind === 'hypothesis' || card.latestPhase) && (
+            <span className="version-chip">{versionChip(card.versionRange)}</span>
+          )}
         </span>
         <strong className="q-card__question">{card.question}</strong>
         {card.kind === 'hypothesis' && card.latest && (
@@ -40,7 +42,13 @@ function Card({ card }: { card: QuestionCard }) {
             {card.latest.experiment.hypothesis}
           </span>
         )}
-        {card.kind === 'measured' && (
+        {card.kind !== 'hypothesis' && card.latestPhase && (
+          <span className="q-card__hypothesis">
+            <span className="mono-label">Expected before the runs, no threshold</span>
+            {card.latestPhase.expected}
+          </span>
+        )}
+        {card.kind === 'measured' && !card.latestPhase && (
           <span className="q-card__note">No hypothesis registered: the runs measure and report.</span>
         )}
         <span className="q-card__result">

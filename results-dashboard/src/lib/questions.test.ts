@@ -144,6 +144,25 @@ describe('latestExperiment', () => {
 })
 
 describe('questionCard', () => {
+  it('summarises a measured workbench by its latest phase', () => {
+    const phases = [
+      { id: 'p2', title: 'Phase 2', versions: { cli: '0.29.0', sdk: '0.27.0' }, expected: 'Expected 2', findings: ['f'], source: 'README.md#results' },
+      { id: 'p3', title: 'Phase 3', versions: { cli: '0.36.0', sdk: '0.27.0' }, expected: 'Expected 3', findings: ['f'], source: 'README.md#results' },
+    ]
+    const card = questionCard(WB, meta({ phases }), [run('with-schematics', 's1')], [])
+    expect(card.kind).toBe('measured')
+    expect(card.latestPhase?.id).toBe('p3')
+    expect(card.versionRange).toBe('CLI 0.29.0 → 0.36.0')
+  })
+
+  it('gives an observational workbench its phase version and expectation', () => {
+    const phases = [{ id: 'p', title: 'Study', versions: { cli: '0.34.1' }, expected: 'Rule', findings: ['f'], source: 'PROTOCOL.md' }]
+    const card = questionCard(WB, meta({ phases }), [], [session('s1', '2026-12-04', true, true)])
+    expect(card.kind).toBe('observational')
+    expect(card.latestPhase?.expected).toBe('Rule')
+    expect(card.versionRange).toBe('CLI 0.34.1')
+  })
+
   it('uses the declared question, else the title', () => {
     expect(questionCard(WB, meta({ question: 'Does it help?' }), [], []).question).toBe('Does it help?')
     expect(questionCard(WB, meta(), [], []).question).toBe('Pattern recognition')
@@ -257,6 +276,12 @@ describe('declared workbench fields', () => {
     for (const command of wb.run?.commands ?? []) {
       expect(typeof command).toBe('string')
       expect(command.trim()).not.toBe('')
+    }
+    for (const phase of wb.phases ?? []) {
+      for (const value of Object.values(phase.versions ?? {})) expect(value).toMatch(/^\d+\.\d+\.\d+$/)
+      expect(phase.expected.trim()).not.toBe('')
+      expect(phase.findings.length).toBeGreaterThan(0)
+      expect(phase.source.trim()).not.toBe('')
     }
     for (const take of wb.takes ?? []) {
       expect(take.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)

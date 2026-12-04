@@ -1676,3 +1676,12 @@ select {
     grid-column: 1;
   }
 }
+
+.phase-findings {
+  display: grid;
+  gap: 8px;
+  max-width: 860px;
+  margin: 0 0 16px;
+  padding-left: 20px;
+  color: var(--color-body);
+}

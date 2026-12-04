@@ -12,5 +12,41 @@
       "MODEL=claude-opus-5-5 harness/bin/batch-ad.sh"
     ]
   },
-  "experiments": []
+  "experiments": [],
+  "phases": [
+    {
+      "id": "wb07-phase2",
+      "title": "Phase 2: arm A against arm D",
+      "versions": {
+        "cli": "0.29.0",
+        "sdk": "0.27.0"
+      },
+      "expected": "Descriptive, with no pass or fail threshold: observe what changes, improves or gets worse. The plan expected arm D (generator and evaluation) to introduce fewer violations than arm A (conventions in AGENTS.md only), holdouts included, at no worse correctness.",
+      "findings": [
+        "claude-sonnet-5-5, three sequences per arm of the 21 tasks.",
+        "Correct tasks: A 63/63, D 63/63.",
+        "Violations introduced: A 2, D 0. Arm A wrote a parties query without scoped() in T05 and copied the same query into clients in T17, both in one sequence.",
+        "Arm D needed 1 repair, which fixed what validate reported, and no escalation.",
+        "Cost per sequence: A $3.04, D $3.11."
+      ],
+      "source": "workbench-07-software-factory/README.md#phase-2-a-against-d-cli-0290"
+    },
+    {
+      "id": "wb07-phase3",
+      "title": "Phase 3: how the agent reaches the factory",
+      "versions": {
+        "cli": "0.36.0",
+        "sdk": "0.27.0"
+      },
+      "expected": "Expected observations, descriptive, no thresholds: CLI without skill costs the most turns; the skill closes most of the gap; MCP cuts discovery turns; with both, the agent mostly picks MCP; correctness does not change between arms.",
+      "findings": [
+        "Four arms, three sequences each of the 21 tasks, claude-sonnet-5-5; the twelve sequences cost $35.55.",
+        "Correct tasks: N (CLI, no skill) 63/63, D (CLI and skill) 61/63, M (MCP only) 61/63, B (CLI, skill and MCP) 63/63.",
+        "Turns per sequence stayed between 209 and 217, and cost per sequence between $2.87 and $3.03.",
+        "Arm B had the CLI and the MCP server and called the factory only through MCP in all three sequences.",
+        "Three of the four introduced violations are the same .join('matters') in T17, which validate's V4 rule missed; the rule now also reports joins on tenant tables. The fourth is the holdout H1, in arm M."
+      ],
+      "source": "workbench-07-software-factory/README.md#phase-3-interface-cli-0360"
+    }
+  ]
 }

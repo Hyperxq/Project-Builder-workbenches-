@@ -5,7 +5,7 @@
  */
 import type { Criterion, Experiment, ExperimentResult, HypothesisStatus } from './experiments'
 import { evaluateExperiment, latestExperiment } from './experiments'
-import type { Run, WorkbenchMeta } from './results'
+import type { Phase, Run, WorkbenchMeta } from './results'
 import type { Session } from './verdicts'
 import { latestSessions, scenarioVerdicts } from './verdicts'
 
@@ -24,8 +24,8 @@ export function versionLabel(versions: Versions): string {
   return parts.length ? parts.join(' · ') : 'not recorded'
 }
 
-export function versionRange(experiments: Experiment[]): string {
-  const recorded = experiments.map((e) => e.versions).filter((v) => v?.cli || v?.sdk)
+export function versionRange(items: { versions?: Versions }[]): string {
+  const recorded = items.map((e) => e.versions).filter((v) => v?.cli || v?.sdk)
   const first = recorded[0]
   const last = recorded.at(-1)
   if (first?.cli && last?.cli && first.cli !== last.cli) return `CLI ${first.cli} → ${last.cli}`
@@ -68,6 +68,7 @@ export interface QuestionCard {
   experimentCount: number
   runCount: number
   latest?: { experiment: Experiment; result: ExperimentResult }
+  latestPhase?: Phase
   status?: HypothesisStatus
   headline?: { changePct: number; text: string }
   versionRange: string
@@ -101,7 +102,8 @@ export function questionCard(
     kind,
     experimentCount: experiments.length,
     runCount: runs.length,
-    versionRange: versionRange(experiments),
+    versionRange: versionRange(experiments.length ? experiments : (meta?.phases ?? [])),
+    latestPhase: meta?.phases?.at(-1),
   }
   if (experiment && result) {
     card.latest = { experiment, result }

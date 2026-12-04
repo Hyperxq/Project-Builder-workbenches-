@@ -146,7 +146,7 @@ Per task the results land in `<runs>/<sequence>/<task>/`: `attempt-N/` (stream, 
 2. **A against D** (`harness/bin/batch-ad.sh`): 3 sequences per arm of all 21 tasks, the arm order alternating, one model. It compares drift and cost.
 3. **Interface** (`harness/bin/batch-interface.sh`): arms N, D, M and B, 3 sequences each of all 21 tasks, the arm order rotating, one model. It compares how the agent reaches the same factory: turns, tokens, cost, generator use, repairs and drift.
 
-All three run sequences one at a time and skip finished ones. Hypotheses are registered in `workbench.json` before the runs.
+All three run sequences one at a time and skip finished ones. The analysis is descriptive, with no pass or fail thresholds: what each phase was expected to show, and what it showed, is recorded under `phases` in `workbench.json`.
 
 ## Results
 

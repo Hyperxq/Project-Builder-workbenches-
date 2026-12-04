@@ -14,7 +14,7 @@ import {
   versionChip,
   versionLabel,
 } from '../lib/questions'
-import type { Run, WorkbenchMeta } from '../lib/results'
+import type { Phase, Run, WorkbenchMeta } from '../lib/results'
 import type { Session } from '../lib/verdicts'
 import { Conditions, CriteriaTable } from './lab-notebook'
 import { VerdictView } from './verdict-view'
@@ -147,6 +147,48 @@ function LedgerRow({ experiment, runs, index }: { experiment: Experiment; runs: 
   )
 }
 
+function PhaseRow({ phase, index }: { phase: Phase; index: number }) {
+  const [path, anchor] = phase.source.split('#')
+  return (
+    <li className={`ledger-row ${index > 0 ? 'ledger-row--rerun' : ''}`}>
+      <div className="ledger-row__head">
+        <span className="mono-label">{phase.id}</span>
+        <span className="version-chip">{versionChip(versionLabel(phase.versions))}</span>
+      </div>
+      <h3>{phase.title}</h3>
+      <p className="ledger-row__registered">Expected before the runs, with no pass or fail threshold</p>
+      <p className="hypothesis-box">{phase.expected}</p>
+      <h4>What the runs showed</h4>
+      <ul className="phase-findings">
+        {phase.findings.map((finding) => (
+          <li key={finding}>{finding}</li>
+        ))}
+      </ul>
+      <p className="verdict-chip tone--pending">
+        <strong>Measured</strong>
+        <span>
+          No verdict is computed for a descriptive study. Source:{' '}
+          <a href={readmeUrl('', anchor, path)}>{path}</a>
+        </span>
+      </p>
+    </li>
+  )
+}
+
+function Phases({ phases }: { phases: Phase[] }) {
+  return (
+    <section className="ledger" aria-labelledby="phases-title">
+      <h2 id="phases-title">Every phase of this study</h2>
+      <p className="section-lead">Oldest first. A violet edge marks a later phase that ran on the same question.</p>
+      <ol>
+        {phases.map((phase, index) => (
+          <PhaseRow key={phase.id} phase={phase} index={index} />
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 function Takes({ meta }: { meta?: WorkbenchMeta }) {
   const takes = [...(meta?.takes ?? [])].sort((a, b) => b.date.localeCompare(a.date))
   return (
@@ -185,7 +227,10 @@ export function QuestionDetail({
 }) {
   const status = statusOf(card)
   const experiments = meta?.experiments ?? []
-  const latestVersion = card.latest && versionLabel(card.latest.experiment.versions)
+  const phases = meta?.phases ?? []
+  const latestVersion = card.latest
+    ? versionLabel(card.latest.experiment.versions)
+    : card.latestPhase && versionLabel(card.latestPhase.versions)
   const label = [
     `Workbench ${card.number}`,
     countLabel(card),
@@ -216,7 +261,12 @@ export function QuestionDetail({
       <RunBox name={card.name} meta={meta} />
 
       {card.kind === 'observational' ? (
-        <VerdictView name={card.name} meta={meta} sessions={sessions} />
+        <>
+          <VerdictView name={card.name} meta={meta} sessions={sessions} />
+          {phases.length > 0 && <Phases phases={phases} />}
+        </>
+      ) : card.kind === 'measured' && phases.length > 0 ? (
+        <Phases phases={phases} />
       ) : (
         <>
           {card.latest && <ResultChart experiment={card.latest.experiment} result={card.latest.result} />}
