@@ -9,7 +9,7 @@ import type { Phase, Run, WorkbenchMeta } from './results'
 import type { Session } from './verdicts'
 import { latestSessions, scenarioVerdicts } from './verdicts'
 
-const REPO_URL = 'https://github.com/Hyperxq/Project-Builder-workbenches-'
+const REPO_URL = 'https://github.com/Project-Builder-Schematics/project-builder-experiments'
 
 export const githubUrl = (workbench: string) => `${REPO_URL}/tree/main/${workbench}`
 

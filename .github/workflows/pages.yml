@@ -43,7 +43,7 @@ jobs:
         # time (import.meta.glob) — the deployed page is fully static.
         run: |
           pnpm test:run
-          pnpm build --base=/Project-Builder-workbenches-/
+          pnpm build --base=/project-builder-experiments/
 
       - uses: actions/configure-pages@v5
 

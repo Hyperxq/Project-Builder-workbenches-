@@ -86,13 +86,13 @@ function session(name: string, date: string, taskDone: boolean, passed: boolean)
 
 describe('links', () => {
   it('points at the workbench folder and its README on GitHub', () => {
-    expect(githubUrl(WB)).toBe(`https://github.com/Hyperxq/Project-Builder-workbenches-/tree/main/${WB}`)
-    expect(readmeUrl(WB)).toBe(`https://github.com/Hyperxq/Project-Builder-workbenches-/blob/main/${WB}/README.md`)
+    expect(githubUrl(WB)).toBe(`https://github.com/Project-Builder-Schematics/project-builder-experiments/tree/main/${WB}`)
+    expect(readmeUrl(WB)).toBe(`https://github.com/Project-Builder-Schematics/project-builder-experiments/blob/main/${WB}/README.md`)
     expect(readmeUrl(WB, 'run-it')).toBe(
-      `https://github.com/Hyperxq/Project-Builder-workbenches-/blob/main/${WB}/README.md#run-it`,
+      `https://github.com/Project-Builder-Schematics/project-builder-experiments/blob/main/${WB}/README.md#run-it`,
     )
     expect(readmeUrl(WB, 'workbench-01', 'README.md')).toBe(
-      'https://github.com/Hyperxq/Project-Builder-workbenches-/blob/main/README.md#workbench-01',
+      'https://github.com/Project-Builder-Schematics/project-builder-experiments/blob/main/README.md#workbench-01',
     )
   })
 })

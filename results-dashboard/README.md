@@ -129,7 +129,7 @@ the last pushed scorecard.
 ## For agents: `llms.txt`
 
 Every build also emits `llms.txt` at the site root
-(https://hyperxq.github.io/Project-Builder-workbenches-/llms.txt): plain
+(https://project-builder-schematics.github.io/project-builder-experiments/llms.txt): plain
 markdown with the latest experiment of each workbench under `## Latest` and
 every earlier one under `## History`, each with its hypothesis, the status
 `evaluateExperiment` computes, every predicted metric and the pass rates. It is

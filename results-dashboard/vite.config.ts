@@ -8,7 +8,7 @@ import { renderLlmsTxt } from './src/lib/llms'
 import { parseRun, type Bench, type Run, type WorkbenchMeta } from './src/lib/results'
 
 const REPO = resolve(__dirname, '..')
-const DASHBOARD_URL = 'https://hyperxq.github.io/Project-Builder-workbenches-/'
+const DASHBOARD_URL = 'https://project-builder-schematics.github.io/project-builder-experiments/'
 
 // The app reads scorecards through import.meta.glob, which only exists inside
 // Vite's module graph; the config runs in plain Node, so it reads them itself.
