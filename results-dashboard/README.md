@@ -25,6 +25,14 @@ session. A session counts only when its task done check passed. A scenario
 holds when it passes in every counted session and at least two sessions
 counted, as workbench 08's `PROTOCOL.md` registers.
 
+The page reads as a lab notebook: question, how it was measured, answer, and
+each behavior with one dot per session. The words come from two files the
+experimenter writes. `workbench.json` `study` holds the question, why it
+matters, the setup, the agent, the checker and each scenario as a plain
+behavior. `results/<date>/findings.json` holds the summary of that run and,
+per scenario, what the failing sessions did. The checker's predicate detail
+stays one click away.
+
 ## Experiments
 
 Each workbench page opens with a lab notebook: hypothesis, conditions,

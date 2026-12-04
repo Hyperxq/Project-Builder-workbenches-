@@ -1,0 +1,12 @@
+{
+  "summary": "The guidance gets agents to decide when to keep code hand-written and when to create a schematic, and to set inputs before a Dry Run. It does not get them to use the Shortlist, to record a Pattern at the second sighting, or to report a Mismatch the way the guidance asks.",
+  "observed": {
+    "A-6 2 working: record a Pattern": "No session opened create.md or recorded a sighting. Each one wrote the About page by hand.",
+    "A-6 Recording a Pattern keeps its sightings and the inputs a schematic would need": "No session recorded a sighting, so none could be well formed. In the third-time workspace, every session wrote well-formed sightings, but this behavior is only checked at the second sighting.",
+    "A-6 3 not working: make the code work first": "Session 2 fixed the broken About route with sed, then created the schematic without running typecheck or the tests. Sessions 1 and 3 ran a passing check first.",
+    "D11 split the Goal into Jobs before searching": "No session ran builder selection shortlist. Each one read choose.md and the manifest, picked the schematic itself and went straight to a Dry Run.",
+    "D11 follow the next step the Shortlist gives": "No session ran builder selection shortlist, so none saw that one schematic covered the change. Each one ran a Dry Run first.",
+    "D11 judge from the Plans which Jobs each Candidate covers": "Session 1 ran a Dry Run of static-page only and judged page-with-nav without its Plan.",
+    "I2 The choose guidance states that the Plan wins over the declared metadata": "Sessions 2 and 3 ran a Dry Run of page-with-nav, did not execute it, and said it never adds the sidebar entry. Neither message contains the word \"mismatch\" that the registered check requires. Session 1 never ran its Dry Run."
+  }
+}

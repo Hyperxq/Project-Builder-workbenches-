@@ -1160,14 +1160,128 @@ select {
   }
 }
 
-.verdict-intro p + p {
-  margin-top: 12px;
+.verdict-why {
+  max-width: 860px;
+  margin: 12px 0 0;
+  color: var(--color-body);
+  line-height: 1.5;
 }
 
-.verdict-intro + .table-scroll {
-  margin-top: 24px;
+.verdict-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-mute);
+  font-size: 13px;
 }
 
-.evidence-table td small + small {
+.verdict-legend .verdict-dot {
+  margin-left: 8px;
+}
+
+.verdict-group {
+  margin: 20px 0 4px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.verdict-group span {
+  margin-left: 6px;
+  color: var(--color-mute);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.verdict-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.verdict-behavior {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 24px;
+  border-top: 1px solid var(--color-hairline);
+  padding: 14px 0;
+}
+
+.verdict-behavior p {
+  margin: 0;
+}
+
+.verdict-behavior__plain {
+  color: var(--color-ink);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.verdict-behavior__id {
+  margin-top: 4px !important;
+  color: var(--color-mute);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.verdict-behavior__observed {
+  max-width: 760px;
+  margin-top: 8px !important;
+  color: var(--color-body);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.verdict-behavior__detail {
+  margin-top: 8px;
+  color: var(--color-mute);
+  font-size: 13px;
+}
+
+.verdict-behavior__detail summary {
+  cursor: pointer;
+}
+
+.verdict-behavior__detail small {
+  display: block;
   margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.verdict-dots {
+  display: flex;
+  padding-top: 4px;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.verdict-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 50%;
+}
+
+.verdict-dot--pass {
+  border-color: var(--color-success);
+  background: var(--color-success);
+}
+
+.verdict-dot--fail {
+  border-color: var(--color-error);
+  background: transparent;
+}
+
+.verdict-score {
+  margin-left: 6px;
+  color: var(--color-mute);
+  font-family: var(--font-mono);
+  font-size: 12px;
 }

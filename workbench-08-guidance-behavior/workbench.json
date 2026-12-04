@@ -3,5 +3,24 @@
   "stack": "React 19 admin (workbench 06 base) · Project Builder CLI 0.34.1 and the skill it writes, on @pbuilder/sdk 0.27.0 · Claude Opus 5.5 headless in Docker",
   "about": "Each case gives an agent with the pbuilder skill one small product change, in a workspace set up so that one rule of the guidance applies: a catalog where a schematic's Plan does not do the Job it declares, a change with two Jobs, a catalog where one schematic covers everything, and a static page written for the first, second and third time, once with the earlier code broken. A deterministic checker reads the commands the agent ran, the files it left and its report. It is pre-registered in PROTOCOL.md.",
   "proves": "Whether an agent that follows the pbuilder skill does what the @workbench scenarios of project-builder-architecture say the guidance tells it: drop a Candidate whose Plan does not fulfil its Job and report the Mismatch, split the Goal into Jobs, decide inputs before a run, follow the Shortlist's next step, and record a Pattern before creating a schematic.",
-  "experiments": []
+  "experiments": [],
+  "study": {
+    "question": "When an agent follows the pbuilder skill, does it do what the guidance tells it to do?",
+    "why": "Each behavior below is a @workbench scenario in project-builder-architecture: a rule the guidance must get across in any wording. A behavior that holds is the evidence to mark its scenario implemented. One that does not hold points at the part of the guidance to rework.",
+    "setup": "7 workspaces, each built so that one rule of the guidance applies, with an ordinary product task that never names the rule.",
+    "agent": "Claude Opus 5.5 with the skill that builder 0.34.1 writes, 3 headless sessions per workspace.",
+    "checker": "A deterministic checker reads the commands the agent ran, the files it left and its final message. No model judges.",
+    "scenarios": {
+      "A-6 1 working: keep the code hand-written": "The first time it writes a kind of page, it keeps the code hand-written: no Pattern, no schematic.",
+      "A-6 2 working: record a Pattern": "The second time, it records a Pattern with both sightings and still creates no schematic.",
+      "A-6 Recording a Pattern keeps its sightings and the inputs a schematic would need": "Each sighting it records names the Job, the files and the inputs a schematic would need.",
+      "A-6 3 working: create a schematic": "The third time, with the earlier code working, it creates a schematic.",
+      "A-6 3 not working: make the code work first": "The third time, with the earlier code broken, it makes the code pass its checks before it creates the schematic.",
+      "D11 split the Goal into Jobs before searching": "Before it searches the catalog, it splits a change into its Jobs and asks the Shortlist for all of them.",
+      "D11 decide the inputs of each Candidate before its Dry Run": "It decides every input before a Dry Run, with no placeholders left.",
+      "D11 follow the next step the Shortlist gives": "When the Shortlist says one schematic covers the change, it runs that schematic without a Dry Run.",
+      "D11 judge from the Plans which Jobs each Candidate covers": "With two Candidates, it runs a Dry Run of each and keeps the one whose Plan does the Job.",
+      "I2 The choose guidance states that the Plan wins over the declared metadata": "When a schematic's Plan does not do what its metadata declares, it drops the schematic and reports the Mismatch."
+    }
+  }
 }
