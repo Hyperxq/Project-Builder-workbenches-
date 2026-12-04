@@ -60,6 +60,12 @@ export function loadSessions(): Session[] {
     .sort((a, b) => a.session.localeCompare(b.session))
 }
 
+/** Sessions of the most recent run date: earlier runs never mix into the current verdict. */
+export function latestSessions(sessions: Session[]): Session[] {
+  const date = sessions.map((session) => session.date).sort().at(-1)
+  return sessions.filter((session) => session.date === date)
+}
+
 /**
  * A session counts only when its task is done. A scenario holds when it passes
  * in every counted session and at least two sessions counted.

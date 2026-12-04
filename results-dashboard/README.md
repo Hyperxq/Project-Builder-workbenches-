@@ -1,17 +1,46 @@
 # results-dashboard
 
-Static dashboard that interprets every workbench's measured runs. It globs
-`../workbench-*/results/*/bench.json` at build time (`import.meta.glob`),
-groups runs by workbench → arm → batch, and renders:
+Static dashboard that shows each workbench as one question about Project
+Builder, the experiments run on it, and what the scorecards say. It globs
+`../workbench-*/workbench.json`, `../workbench-*/results/*/bench.json` and
+`../workbench-*/results/*/*/verdict.json` at build time (`import.meta.glob`).
+Design language: the Project Builder decks (`DESIGN.md`).
 
-- side-by-side arm cards (cost, wall time, turns, tokens, files, LOC, DoD)
-- for batched workbenches: cumulative + marginal cost charts with the
-  break-even batch marked
-- the full runs table with per-gate pass/fail chips
+## Pages
 
-Reruns of the same arm+batch supersede older attempts within a sweep;
-every recorded run still shows in the table. Design language: Vercel
-(`DESIGN.md`).
+The site uses hash routes because GitHub Pages serves no fallback page for
+other paths:
+
+- `#` or no hash: the menu. One card per workbench with its question, the
+  latest hypothesis, the largest measured change of the latest experiment,
+  its status and the range of CLI versions it ran on. Filters keep the cards
+  whose latest result is supported, not supported, or measured only.
+- `#<workbench-folder>`, for example `#workbench-06-pattern-recognition`: the
+  detail page. It shows the question, links to the folder and README on
+  GitHub, the commands to run the workbench, a chart of the latest result
+  against its predicted threshold, a ledger of every experiment from oldest
+  to newest, Daniel's take, and the raw data (sweeps, metrics, cost chart,
+  agent notes and every run) in a closed section.
+
+An unknown hash opens the menu.
+
+## Fields in `workbench.json`
+
+Every field below is optional, so older files still load.
+
+- `question`: the question the workbench answers, shown as the card and page
+  title. The `title` is used when it is missing.
+- `run`: `{ "readme_anchor": "run-it", "commands": ["..."] }`. The detail page
+  lists the commands with a copy button and links the README section named by
+  `readme_anchor`. Add `"readme": "README.md"`, a path from the repository
+  root, when the workbench is documented outside its own folder.
+- `takes`: `[{ "date": "2026-12-05", "text": "..." }]`, shown newest first
+  under "Daniel's take". Only Daniel writes takes; the dashboard never
+  generates them and shows an empty state when there are none.
+- `versions` on an experiment: `{ "cli": "0.30.0", "sdk": "0.27.0" }`, the
+  Project Builder versions it ran on. A missing value shows as "not
+  recorded". The tests check that every recorded version looks like
+  `x.y.z`.
 
 ## Observational workbenches
 
@@ -27,8 +56,9 @@ counted, as workbench 08's `PROTOCOL.md` registers.
 
 ## Experiments
 
-Each workbench page opens with a lab notebook: hypothesis, conditions,
-result. Experiments are declared in `<workbench>/workbench.json` under
+Each experiment is one row of the detail page's ledger: hypothesis,
+versions, what the data showed, the computed verdict and, under
+"Conditions", the variable, constants and cohorts. Experiments are declared in `<workbench>/workbench.json` under
 `experiments`, ideally before their runs exist:
 
 ```json
@@ -36,6 +66,7 @@ result. Experiments are declared in `<workbench>/workbench.json` under
   "id": "wb03-route-sonnet",
   "title": "Sub-agents on Sonnet 5.5 instead of Opus 5.5",
   "registered": "before-runs",
+  "versions": { "cli": "0.9.11", "sdk": "0.12.0" },
   "hypothesis": "Pinning the sub-agents to Sonnet 5.5 costs at least 30% less, at no worse quality.",
   "variable": "The scout and mechanic sub-agents' model.",
   "constants": ["Orchestrator on claude-opus-5-5"],
@@ -56,7 +87,7 @@ result. Experiments are declared in `<workbench>/workbench.json` under
   below `max_change_pct`; `combine` says whether all or any must be met.
 - The status is computed: **pending** until both cohorts have runs,
   **inconclusive** below `expected_runs` or with a metric missing,
-  **refuted** when the treatment passes its gates less often, misses the
+  **refuted** (shown as "Not supported") when the treatment passes its gates less often, misses the
   prediction or fails a `recorded_checks` entry (a measurement taken
   outside the scorecards, such as review rounds, with its `source`), and
   **supported** otherwise.
@@ -97,5 +128,5 @@ that has runs.
 ## Checks
 
 ```bash
-pnpm typecheck && pnpm test:run
+pnpm typecheck && pnpm test:run && pnpm lint
 ```

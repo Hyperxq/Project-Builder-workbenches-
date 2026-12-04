@@ -1,10 +1,10 @@
 import type { WorkbenchMeta } from '../lib/results'
 import type { Session } from '../lib/verdicts'
-import { scenarioVerdicts } from '../lib/verdicts'
+import { latestSessions, scenarioVerdicts } from '../lib/verdicts'
 
 export function VerdictView({ name, meta, sessions }: { name: string; meta?: WorkbenchMeta; sessions: Session[] }) {
-  const date = sessions.map((session) => session.date).sort().at(-1) ?? ''
-  const latest = sessions.filter((session) => session.date === date)
+  const latest = latestSessions(sessions)
+  const date = latest[0]?.date ?? ''
   const rows = scenarioVerdicts(latest)
   const counted = latest.filter((session) => session.taskDone).length
   const holding = rows.filter((row) => row.holds).length
@@ -13,7 +13,7 @@ export function VerdictView({ name, meta, sessions }: { name: string; meta?: Wor
     <article className="decision-view" aria-labelledby="verdict-title">
       <section className="lab-notebook verdict-intro">
         <p className="eyebrow">{name}</p>
-        <h1 id="verdict-title">{meta?.title ?? name}</h1>
+        <h2 id="verdict-title">{meta?.title ?? name}</h2>
         {meta?.about && <p>{meta.about}</p>}
         {meta?.proves && <p>{meta.proves}</p>}
         <p>

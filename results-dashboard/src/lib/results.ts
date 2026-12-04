@@ -97,6 +97,11 @@ export interface WorkbenchMeta {
   stack?: string
   about: string
   proves: string
+  /** The question the workbench answers; the title stands in when it is missing. */
+  question?: string
+  run?: { readme?: string; readme_anchor?: string; commands: string[] }
+  /** Written by Daniel only; the dashboard never generates them. */
+  takes?: { date: string; text: string }[]
   experiments?: Experiment[]
 }
 

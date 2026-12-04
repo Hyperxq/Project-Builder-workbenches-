@@ -43,6 +43,8 @@ export interface Experiment {
   prediction: { combine: 'all' | 'any'; criteria: Criterion[] }
   recorded_checks?: RecordedCheck[]
   interpretation?: string
+  /** Project Builder versions the treatment ran on; missing means not recorded. */
+  versions?: { cli?: string; sdk?: string }
 }
 
 export type HypothesisStatus = 'supported' | 'refuted' | 'inconclusive' | 'pending'
@@ -69,6 +71,13 @@ export function cohortRuns(runs: Run[], cohort: Cohort): Run[] {
       runs.filter((run) => sweepKey(run) === sweep && (!cohort.arms || cohort.arms.includes(run.arm))),
     ),
   )
+}
+
+/** Experiments are appended to workbench.json as they are registered, so the latest is the last one with runs. */
+export function latestExperiment(experiments: Experiment[], runs: Run[]): Experiment | undefined {
+  const hasRuns = (e: Experiment) =>
+    cohortRuns(runs, e.treatment).length > 0 || cohortRuns(runs, e.baseline).length > 0
+  return experiments.findLast(hasRuns) ?? experiments.at(-1)
 }
 
 function metricValue(run: Run, metric: Metric): number | null {

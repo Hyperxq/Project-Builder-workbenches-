@@ -1,10 +1,21 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import leoUrl from './assets/leo.webp'
-import { WorkbenchSection } from './components/workbench-section'
+import { QuestionDetail } from './components/question-detail'
+import { QuestionMenu, SiteHeader } from './components/question-menu'
+import { parseRoute, questionCard } from './lib/questions'
 import { groupByWorkbench, loadRuns, loadWorkbenchMeta } from './lib/results'
 import { loadSessions } from './lib/verdicts'
 
-const workbenchNumber = (name: string) => name.match(/workbench-(\d+)/)?.[1] ?? '—'
+// Hash routes only: GitHub Pages serves no SPA fallback for other paths.
+function useHash() {
+  const [hash, setHash] = useState(() => window.location.hash)
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return hash
+}
 
 export default function App() {
   const runs = useMemo(() => loadRuns(), [])
@@ -15,9 +26,27 @@ export default function App() {
     () => [...new Set([...meta.keys(), ...runsByWorkbench.keys()])].sort(),
     [meta, runsByWorkbench],
   )
-  const [selectedName, setSelectedName] = useState(workbenches.at(-1) ?? '')
-  const [navigationOpen, setNavigationOpen] = useState(false)
-  const selectedMeta = meta.get(selectedName)
+  const cards = useMemo(
+    () =>
+      workbenches.map((name) =>
+        questionCard(
+          name,
+          meta.get(name),
+          runsByWorkbench.get(name) ?? [],
+          sessions.filter((session) => session.workbench === name),
+        ),
+      ),
+    [workbenches, meta, runsByWorkbench, sessions],
+  )
+  const hash = useHash()
+  const route = parseRoute(hash, workbenches)
+  const card = route.page === 'detail' ? cards.find((candidate) => candidate.name === route.name) : undefined
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    document.getElementById('main')?.focus({ preventScroll: true })
+    document.title = card ? `${card.question} · Project Builder workbenches` : 'Project Builder workbenches'
+  }, [card])
 
   if (workbenches.length === 0) {
     return (
@@ -30,72 +59,20 @@ export default function App() {
   }
 
   return (
-    <div className={`decision-shell ${navigationOpen ? 'decision-shell--expanded' : ''}`}>
-      <aside className="workbench-nav" aria-label="Workbench navigation">
-        <div className="workbench-nav__brand">
-          <img src={leoUrl} alt="Leo, the workbench guide" />
-          {navigationOpen && (
-            <div>
-              <strong>Decision map</strong>
-              <span>Choose a workbench</span>
-            </div>
-          )}
-        </div>
-
-        <button
-          className="nav-toggle"
-          type="button"
-          aria-expanded={navigationOpen}
-          aria-controls="workbench-list"
-          onClick={() => setNavigationOpen((open) => !open)}
-        >
-          {navigationOpen ? 'Collapse map' : 'Open map'}
-        </button>
-
-        <ol id="workbench-list" className="workbench-nav__list">
-          {workbenches.map((name) => {
-            const active = name === selectedName
-            const itemMeta = meta.get(name)
-            return (
-              <li key={name}>
-                <button
-                  type="button"
-                  className="workbench-nav__item"
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={`Workbench ${workbenchNumber(name)}: ${itemMeta?.title ?? name}`}
-                  onClick={() => setSelectedName(name)}
-                >
-                  <span className="workbench-nav__number" aria-hidden="true">
-                    {workbenchNumber(name)}
-                  </span>
-                  {navigationOpen && (
-                    <span className="workbench-nav__copy">
-                      <strong>{itemMeta?.title ?? name}</strong>
-                      <span>
-                        {runsByWorkbench.has(name)
-                          ? `${runsByWorkbench.get(name)?.length} recorded arm-batch runs`
-                          : `${sessions.filter((session) => session.workbench === name).length} recorded sessions`}
-                      </span>
-                    </span>
-                  )}
-                </button>
-              </li>
-            )
-          })}
-        </ol>
-      </aside>
-
-      <main id="workbench-detail" className="workbench-detail" tabIndex={-1}>
-        <WorkbenchSection
-          key={selectedName}
-          name={selectedName}
-          runs={runsByWorkbench.get(selectedName) ?? []}
-          sessions={sessions.filter((session) => session.workbench === selectedName)}
-          meta={selectedMeta}
-          onCompare={(name) => setSelectedName(name)}
-          availableWorkbenches={workbenches}
+    <>
+      <SiteHeader />
+      {card ? (
+        <QuestionDetail
+          key={card.name}
+          card={card}
+          meta={meta.get(card.name)}
+          runs={runsByWorkbench.get(card.name) ?? []}
+          sessions={sessions.filter((session) => session.workbench === card.name)}
+          workbenches={workbenches}
         />
-      </main>
-    </div>
+      ) : (
+        <QuestionMenu cards={cards} />
+      )}
+    </>
   )
 }

@@ -18,8 +18,8 @@ import {
   latestRuns,
   totalTokens,
 } from '../lib/results'
+import { routeHref } from '../lib/questions'
 import type { Session } from '../lib/verdicts'
-import { LabNotebook } from './lab-notebook'
 import { VerdictView } from './verdict-view'
 
 const ARM_LABEL: Record<Arm, string> = {
@@ -88,7 +88,7 @@ function RunSetup({ runs, sweepLabel }: { runs: Run[]; sweepLabel: string }) {
 
   return (
     <section className="run-setup" aria-labelledby="run-setup-title">
-      <h2 id="run-setup-title">Run setup</h2>
+      <h3 id="run-setup-title">Run setup</h3>
       <dl className="run-setup__grid">
         <div>
           <dt>Evaluation view</dt>
@@ -223,7 +223,7 @@ function CostChart({ runs }: { runs: Run[] }) {
     <section className="cost-chart" aria-labelledby="cost-chart-title">
       <div className="section-heading">
         <div>
-          <h2 id="cost-chart-title">Cumulative cost by batch (USD)</h2>
+          <h3 id="cost-chart-title">Cumulative cost by batch (USD)</h3>
           <p id="cost-chart-summary">
             {breakEven === null
               ? `No break-even was observed across ${points.length} batches.`
@@ -241,18 +241,18 @@ function CostChart({ runs }: { runs: Run[] }) {
       <div className="chart-canvas" role="img" aria-labelledby="cost-chart-title cost-chart-summary">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ top: 12, right: 18, bottom: 4, left: 0 }} accessibilityLayer>
-            <CartesianGrid stroke="#27313a" vertical={false} strokeDasharray="2 4" />
+            <CartesianGrid stroke="#E4E5E9" vertical={false} strokeDasharray="2 4" />
             <XAxis
               dataKey="batch"
-              tick={{ fontSize: 12, fill: '#b8c0c7' }}
-              axisLine={{ stroke: '#46515a' }}
-              tickLine={{ stroke: '#46515a' }}
+              tick={{ fontSize: 12, fill: '#5B606B' }}
+              axisLine={{ stroke: '#C9CBD1' }}
+              tickLine={{ stroke: '#C9CBD1' }}
               tickFormatter={(batch) => `B${batch}`}
             />
             <YAxis
-              tick={{ fontSize: 12, fill: '#b8c0c7' }}
-              axisLine={{ stroke: '#46515a' }}
-              tickLine={{ stroke: '#46515a' }}
+              tick={{ fontSize: 12, fill: '#5B606B' }}
+              axisLine={{ stroke: '#C9CBD1' }}
+              tickLine={{ stroke: '#C9CBD1' }}
               tickFormatter={(value) => `$${value}`}
               width={48}
             />
@@ -260,28 +260,28 @@ function CostChart({ runs }: { runs: Run[] }) {
               formatter={(value) => usd(typeof value === 'number' ? value : null)}
               labelFormatter={(batch) => `Batch ${batch}`}
               contentStyle={{
-                background: '#11181d',
-                border: '1px solid #34404a',
+                background: '#FFFFFF',
+                border: '1px solid #E4E5E9',
                 borderRadius: 6,
-                color: '#f7fafc',
+                color: '#0A0A0C',
               }}
             />
             <Line
               name="With schematics"
               dataKey="withCum"
-              stroke="#3191ff"
+              stroke="#7F56D9"
               strokeWidth={2.5}
-              dot={{ r: 4, fill: '#3191ff' }}
+              dot={{ r: 4, fill: '#7F56D9' }}
               activeDot={{ r: 6 }}
               connectNulls={false}
             />
             <Line
               name="Without schematics"
               dataKey="withoutCum"
-              stroke="#b991ff"
+              stroke="#5B606B"
               strokeWidth={2.5}
               strokeDasharray="8 7"
-              dot={{ r: 4, fill: '#b991ff' }}
+              dot={{ r: 4, fill: '#5B606B' }}
               activeDot={{ r: 6 }}
               connectNulls={false}
             />
@@ -322,13 +322,13 @@ function RunNote({ arm, run }: { arm: Arm; run?: Run }) {
       <p className="run-note__arm">{ARM_LABEL[arm]}</p>
       {note ? (
         <>
-          <h3>{note.headline}</h3>
+          <h4>{note.headline}</h4>
           {note.body && <p>{truncate(note.body)}</p>}
           <small>From the agent’s final run report</small>
         </>
       ) : (
         <>
-          <h3>No final report was captured</h3>
+          <h4>No final report was captured</h4>
           <p>The measured scorecard is still available; this explanation is not used to score it.</p>
         </>
       )}
@@ -348,7 +348,7 @@ function AgentNotes({ runs }: { runs: Run[] }) {
     <section className="agent-notes" aria-labelledby="agent-notes-title">
       <div className="section-heading">
         <div>
-          <h2 id="agent-notes-title">Agent run notes</h2>
+          <h3 id="agent-notes-title">Agent run notes</h3>
           <p>Self-reported during execution · not used to score the result</p>
         </div>
         {batches.length > 0 && (
@@ -371,9 +371,9 @@ function AgentNotes({ runs }: { runs: Run[] }) {
         <div className="all-reports__list">
           {reports.map((run) => (
             <article key={`${run.stamp}-${run.arm}-${run.batch ?? 'full'}`}>
-              <h3>
+              <h4>
                 {ARM_LABEL[run.arm]} · {run.batch == null ? 'Full run' : `Batch ${run.batch}`}
-              </h3>
+              </h4>
               <pre>{run.agentReport}</pre>
             </article>
           ))}
@@ -428,14 +428,12 @@ export function WorkbenchSection({
   runs,
   sessions,
   meta,
-  onCompare,
   availableWorkbenches,
 }: {
   name: string
   runs: Run[]
   sessions: Session[]
   meta?: WorkbenchMeta
-  onCompare: (name: string) => void
   availableWorkbenches: string[]
 }) {
   const sweeps = useMemo(
@@ -481,35 +479,14 @@ export function WorkbenchSection({
         <strong>No data processed yet.</strong> No scorecards have been recorded for this workbench.
       </p>
     )
-    return meta?.experiments?.length ? (
-      <article className="decision-view" aria-labelledby="lab-title">
-        {banner}
-        <LabNotebook experiments={meta.experiments} runs={runs} />
-      </article>
-    ) : (
-      <section className="empty-workbench">
-        {banner}
-        <p className="eyebrow">{name}</p>
-        <h1>{meta?.title ?? name}</h1>
-      </section>
-    )
+    return banner
   }
 
   return (
-    <article className="decision-view" aria-labelledby={meta?.experiments?.length ? 'lab-title' : 'workbench-title'}>
-      {meta?.experiments?.length ? (
-        <LabNotebook experiments={meta.experiments} runs={runs} />
-      ) : (
-        <section className="lab-notebook lab-notebook--empty">
-          <p className="eyebrow">{name}</p>
-          <h1 id="workbench-title">{meta?.title ?? name}</h1>
-          <p>No hypothesis has been declared for this workbench. The sweep detail below uses the default rule.</p>
-        </section>
-      )}
-
+    <article className="decision-view" aria-labelledby="decision-title">
       <header className="decision-header">
         <p className="eyebrow">Sweep detail</p>
-        <h2 id="decision-title">{evaluation.headline}</h2>
+        <h3 id="decision-title">{evaluation.headline}</h3>
         <p className="decision-header__summary">{subtitle}</p>
         <div className="evaluation-status" role="status">
           <strong>{evaluation.quality === 'both-pass' ? 'Evaluation complete' : 'Evaluation needs review'}</strong>
@@ -549,9 +526,9 @@ export function WorkbenchSection({
           <EvidenceTable runs={activeSweep?.[1] ?? []} />
         </details>
         {compareTarget && (
-          <button type="button" className="text-action" onClick={() => onCompare(compareTarget)}>
-            Compare with {compareTarget.match(/workbench-(\d+)/)?.[1] ?? compareTarget}
-          </button>
+          <a className="text-action" href={routeHref(compareTarget)}>
+            Compare with workbench {compareTarget.match(/workbench-(\d+)/)?.[1] ?? compareTarget}
+          </a>
         )}
         <details className="score-rule">
           <summary>How this result is computed</summary>

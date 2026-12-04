@@ -3,7 +3,7 @@
  * evaluateExperiment, the same rule the dashboard renders.
  */
 import type { CriterionResult, Experiment } from './experiments'
-import { cohortRuns, evaluateExperiment } from './experiments'
+import { evaluateExperiment, latestExperiment } from './experiments'
 import type { Run, WorkbenchMeta } from './results'
 
 const number = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 })
@@ -49,10 +49,7 @@ export function renderLlmsTxt(
   const history: string[] = []
   for (const [workbench, wb] of [...meta].sort(([a], [b]) => a.localeCompare(b))) {
     const experiments = wb.experiments ?? []
-    const hasRuns = (e: Experiment) =>
-      cohortRuns(runs, e.treatment).length > 0 || cohortRuns(runs, e.baseline).length > 0
-    // Experiments are appended to workbench.json as they are registered.
-    const current = experiments.findLast(hasRuns) ?? experiments.at(-1)
+    const current = latestExperiment(experiments, runs)
     for (const experiment of [...experiments].reverse()) {
       const block = experimentBlock(workbench, wb, experiment, runs)
       ;(experiment === current ? latest : history).push(block)
