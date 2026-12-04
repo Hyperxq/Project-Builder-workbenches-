@@ -1,0 +1,175 @@
+diff --git a/apps/api/src/modules/clients/clients.routes.test.ts b/apps/api/src/modules/clients/clients.routes.test.ts
+index 17123c2..eaba198 100644
+--- a/apps/api/src/modules/clients/clients.routes.test.ts
++++ b/apps/api/src/modules/clients/clients.routes.test.ts
+@@ -72,4 +72,28 @@ describe('clients routes', () => {
+     expect((await request(app).get(`/api/clients/${created.body.id}`).set(admin)).status).toBe(404);
+     expect((await request(app).get('/api/clients').set(admin)).body.total).toBe(0);
+   });
++
++  it('lists the parties of the matters linked to a client', async () => {
++    const client = await request(app).post('/api/clients').set(admin).send(body);
++    const matter = (title: string, clientId?: string) =>
++      request(app).post('/api/matters').set(admin).send({ title, clientName: 'X', clientId });
++    const linked = await matter('Linked', client.body.id);
++    const unlinked = await matter('Unlinked');
++    const addParty = (matterId: string, name: string) =>
++      request(app).post('/api/parties').set(admin).send({ matterId, name, role: 'witness', email: 'p@example.test' });
++    const mine = await addParty(linked.body.id, 'Mine');
++    await addParty(unlinked.body.id, 'Not mine');
++
++    const path = `/api/clients/${client.body.id}/parties`;
++    const res = await request(app).get(path).set(viewer);
++    expect(res.status).toBe(200);
++    expect(res.body).toMatchObject({ page: 1, total: 1 });
++    expect(res.body.items.map((p: { id: string }) => p.id)).toEqual([mine.body.id]);
++    expect((await request(app).get(path)).status).toBe(401);
++
++    const missing = await request(app).get(`/api/clients/${randomUUID()}/parties`).set(viewer);
++    expect(missing.status).toBe(404);
++    expect(missing.body.error.message).toBe('Client not found');
++    expect((await request(app).get('/api/clients/nope/parties').set(viewer)).status).toBe(400);
++  });
+ });
+diff --git a/apps/api/src/modules/clients/clients.routes.ts b/apps/api/src/modules/clients/clients.routes.ts
+index 070f237..99d03bc 100644
+--- a/apps/api/src/modules/clients/clients.routes.ts
++++ b/apps/api/src/modules/clients/clients.routes.ts
+@@ -16,6 +16,11 @@ clientsRouter.get('/:id', requireAuth, requireAccess('clients:read'), async (req
+   res.json(await service.getClient(req.tenantId!, ClientIdParam.parse(req.params).id));
+ });
+ 
++clientsRouter.get('/:id/parties', requireAuth, requireAccess('clients:read'), async (req, res) => {
++  const { id } = ClientIdParam.parse(req.params);
++  res.json(await service.listClientParties(req.tenantId!, id, ClientListQuery.parse(req.query)));
++});
++
+ clientsRouter.post('/', requireAuth, requireAccess('clients:create'), async (req, res) => {
+   const input = CreateClientInput.parse(req.body);
+   res.status(201).json(await service.createClient(actor(req), input));
+diff --git a/apps/api/src/modules/clients/clients.service.test.ts b/apps/api/src/modules/clients/clients.service.test.ts
+index b08cd26..419b755 100644
+--- a/apps/api/src/modules/clients/clients.service.test.ts
++++ b/apps/api/src/modules/clients/clients.service.test.ts
+@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
++import * as partiesService from '../parties/parties.service';
+ import * as service from './clients.service';
+ 
+ const input = { name: 'Initech', email: 'legal@initech.test' };
+@@ -55,4 +57,25 @@ describe('clients service', () => {
+       status: 404,
+     });
+   });
++
++  it('lists the parties of a client and refuses an unknown client', async () => {
++    const client = await service.createClient(actor, input);
++    const matter = await mattersRepository.insert(db, actor.tenantId, {
++      title: 'M',
++      clientName: 'C',
++      clientId: client.id,
++    });
++    const party = await partiesService.createParty(actor, {
++      matterId: matter.id,
++      name: 'Dana Whitfield',
++      role: 'witness',
++      email: 'dana@example.test',
++    });
++    const result = await service.listClientParties(actor.tenantId, client.id, { page: 1, pageSize: 10 });
++    expect(result.items.map((p) => p.id)).toEqual([party.id]);
++    expect(result.total).toBe(1);
++    await expect(
++      service.listClientParties(actor.tenantId, randomUUID(), { page: 1, pageSize: 10 }),
++    ).rejects.toMatchObject({ status: 404, message: 'Client not found' });
++  });
+ });
+diff --git a/apps/api/src/modules/clients/clients.service.ts b/apps/api/src/modules/clients/clients.service.ts
+index 7a56b71..01bbd21 100644
+--- a/apps/api/src/modules/clients/clients.service.ts
++++ b/apps/api/src/modules/clients/clients.service.ts
+@@ -4,6 +4,7 @@ import { db } from '../../db/knex';
+ import { notFound } from '../../http/errors';
+ import { parsePagination, toPage } from '../../http/pagination';
+ import { logger } from '../../logging/logger';
++import * as partiesRepository from '../parties/parties.repository';
+ import * as repository from './clients.repository';
+ 
+ export type Actor = { tenantId: string; actorId: string };
+@@ -20,6 +21,13 @@ export async function getClient(tenantId: string, id: string) {
+   return client;
+ }
+ 
++export async function listClientParties(tenantId: string, id: string, query: ClientListQuery) {
++  await getClient(tenantId, id);
++  const page = parsePagination(query);
++  const { items, total } = await partiesRepository.listByClient(db, tenantId, id, page);
++  return toPage(items, total, page);
++}
++
+ export function createClient(actor: Actor, input: CreateClientInput) {
+   return db.transaction(async (trx) => {
+     const client = await repository.insert(trx, actor.tenantId, input);
+diff --git a/apps/api/src/modules/parties/parties.repository.test.ts b/apps/api/src/modules/parties/parties.repository.test.ts
+index 08de23c..659cecc 100644
+--- a/apps/api/src/modules/parties/parties.repository.test.ts
++++ b/apps/api/src/modules/parties/parties.repository.test.ts
+@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createTenant, resetDb } from '../../test/helpers';
++import * as clientsRepository from '../clients/clients.repository';
+ import * as mattersRepository from '../matters/matters.repository';
+ import * as repository from './parties.repository';
+ 
+@@ -71,4 +72,18 @@ describe('parties repository', () => {
+     await db('parties').where({ id: mine.id }).update({ deleted_at: db.fn.now() });
+     expect(await repository.update(db, tenantId, mine.id, { name: 'Z' })).toBeUndefined();
+   });
++
++  it('lists the parties of the matters linked to a client, inside the tenant', async () => {
++    const client = await clientsRepository.insert(db, tenantId, { name: 'Initech', email: 'legal@initech.test' });
++    const linked = await mattersRepository.insert(db, tenantId, { title: 'L', clientName: 'C', clientId: client.id });
++    const deleted = await mattersRepository.insert(db, tenantId, { title: 'D', clientName: 'C', clientId: client.id });
++    const mine = await repository.insert(db, tenantId, { ...input(), matterId: linked.id });
++    await repository.insert(db, tenantId, { ...input(), matterId: deleted.id });
++    await repository.insert(db, tenantId, input());
++    await mattersRepository.softDelete(db, tenantId, deleted.id);
++    const result = await repository.listByClient(db, tenantId, client.id, page);
++    expect(result.items.map((p) => p.id)).toEqual([mine.id]);
++    expect(result.total).toBe(1);
++    expect(await repository.listByClient(db, otherTenantId, client.id, page)).toEqual({ items: [], total: 0 });
++  });
+ });
+diff --git a/apps/api/src/modules/parties/parties.repository.ts b/apps/api/src/modules/parties/parties.repository.ts
+index cef719c..8edb868 100644
+--- a/apps/api/src/modules/parties/parties.repository.ts
++++ b/apps/api/src/modules/parties/parties.repository.ts
+@@ -26,8 +26,7 @@ const toParty = (row: PartyRow): Party => ({
+   createdAt: row.created_at.toISOString(),
+ });
+ 
+-export async function list(db: Executor, tenantId: string, matterId: string, page: PageParams) {
+-  const base = () => scoped(db, TABLE, tenantId).where('matter_id', matterId);
++async function paged(base: () => ReturnType<typeof scoped>, page: PageParams) {
+   const counted = (await base().count({ count: '*' })) as unknown as { count: string }[];
+   const count = counted[0]?.count ?? '0';
+   const rows = (await base()
+@@ -40,6 +39,15 @@ export async function list(db: Executor, tenantId: string, matterId: string, pag
+   return { items: rows.map(toParty), total: Number(count) };
+ }
+ 
++export function list(db: Executor, tenantId: string, matterId: string, page: PageParams) {
++  return paged(() => scoped(db, TABLE, tenantId).where('matter_id', matterId), page);
++}
++
++export function listByClient(db: Executor, tenantId: string, clientId: string, page: PageParams) {
++  const matterIds = () => scoped(db, 'matters', tenantId).where('client_id', clientId).select('id');
++  return paged(() => scoped(db, TABLE, tenantId).whereIn('matter_id', matterIds()), page);
++}
++
+ export async function insert(
+   db: Executor,
+   tenantId: string,

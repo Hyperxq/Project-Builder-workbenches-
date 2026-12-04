@@ -1,0 +1,8 @@
+{
+  "name": "wb07-checker-tools",
+  "private": true,
+  "description": "Tooling of the hidden checker. Installed here, never in the repository under test.",
+  "dependencies": {
+    "typescript": "~5.9.0"
+  }
+}

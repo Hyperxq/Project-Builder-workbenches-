@@ -1,0 +1,21 @@
+{
+  "name": "software-factory-base",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
+    "lint": "oxlint",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "db:migrate": "pnpm --filter @base/api db:migrate",
+    "db:seed": "pnpm --filter @base/api db:seed",
+    "dev:api": "pnpm --filter @base/api dev",
+    "dev:web": "pnpm --filter @base/web dev"
+  },
+  "devDependencies": {
+    "@pbuilder/sdk": "0.27.0",
+    "@types/node": "^22.0.0",
+    "oxlint": "^1.75.0",
+    "typescript": "~5.9.0"
+  }
+}

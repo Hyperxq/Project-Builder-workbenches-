@@ -1,0 +1,626 @@
+diff --git a/apps/api/src/db/migrations/20260109000002_add_notes_to_parties.ts b/apps/api/src/db/migrations/20260109000002_add_notes_to_parties.ts
+new file mode 100644
+index 0000000..1e36710
+--- /dev/null
++++ b/apps/api/src/db/migrations/20260109000002_add_notes_to_parties.ts
+@@ -0,0 +1,13 @@
++import type { Knex } from 'knex';
++
++export async function up(db: Knex) {
++  await db.schema.alterTable('parties', (t) => {
++    t.text('notes').nullable();
++  });
++}
++
++export async function down(db: Knex) {
++  await db.schema.alterTable('parties', (t) => {
++    t.dropColumn('notes');
++  });
++}
+diff --git a/apps/api/src/modules/parties/parties.repository.test.ts b/apps/api/src/modules/parties/parties.repository.test.ts
+index c78d8ef..08de23c 100644
+--- a/apps/api/src/modules/parties/parties.repository.test.ts
++++ b/apps/api/src/modules/parties/parties.repository.test.ts
+@@ -2,50 +2,73 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
+ import * as repository from './parties.repository';
+ 
+-async function insertParty(tenantId: string) {
+-  const [matter] = await db('matters')
+-    .insert({ tenant_id: tenantId, title: 'Matter', client_name: 'Initech' })
+-    .returning('id');
+-  const [row] = await db('parties')
+-    .insert({
+-      tenant_id: tenantId,
+-      matter_id: matter.id,
+-      name: 'Dana Whitfield',
+-      role: 'witness',
+-      email: 'dana@example.test',
+-      phone: '555-0100',
+-    })
+-    .returning('*');
+-  return row.id as string;
+-}
++const page = { page: 1, pageSize: 10, offset: 0 };
+ 
+ describe('parties repository', () => {
+   let tenantId: string;
+   let otherTenantId: string;
++  let matterId: string;
+ 
+   beforeEach(async () => {
+     await resetDb();
+     tenantId = await createTenant('A');
+     otherTenantId = await createTenant('B');
++    matterId = (await mattersRepository.insert(db, tenantId, { title: 'M', clientName: 'C' })).id;
+   });
+ 
+-  it('updates only the given fields and clears the phone', async () => {
+-    const id = await insertParty(tenantId);
+-    const updated = await repository.update(db, tenantId, id, { role: 'counsel', phone: null });
+-    expect(updated).toMatchObject({ id, name: 'Dana Whitfield', role: 'counsel', phone: null });
++  const input = () => ({
++    matterId,
++    name: 'Dana Whitfield',
++    role: 'witness' as const,
++    email: 'dana@example.test',
++    phone: '555-0100',
+   });
+ 
+-  it('does not update across tenants or unknown ids', async () => {
+-    const id = await insertParty(otherTenantId);
+-    expect(await repository.update(db, tenantId, id, { name: 'Z' })).toBeUndefined();
+-    expect(await repository.update(db, tenantId, randomUUID(), { name: 'Z' })).toBeUndefined();
++  it('inserts a party with null notes by default and a null phone when missing', async () => {
++    const { phone: _phone, ...withoutPhone } = input();
++    const party = await repository.insert(db, tenantId, withoutPhone);
++    expect(party).toMatchObject({ phone: null, notes: null });
++    const noted = await repository.insert(db, tenantId, { ...input(), notes: 'Call after 5pm' });
++    expect(noted.notes).toBe('Call after 5pm');
++  });
++
++  it('lists only the parties of the given matter and tenant, newest first', async () => {
++    const otherMatter = await mattersRepository.insert(db, tenantId, { title: 'N', clientName: 'C' });
++    const first = await repository.insert(db, tenantId, input());
++    const second = await repository.insert(db, tenantId, input());
++    await repository.insert(db, tenantId, { ...input(), matterId: otherMatter.id });
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
++    const result = await repository.list(db, tenantId, matterId, page);
++    expect(result.items.map((p) => p.id)).toEqual([second.id, first.id]);
++    expect(result.total).toBe(2);
++  });
++
++  it('paginates and counts the full set', async () => {
++    for (let i = 0; i < 3; i++) await repository.insert(db, tenantId, { ...input(), name: `P${i}` });
++    const result = await repository.list(db, tenantId, matterId, { page: 2, pageSize: 2, offset: 2 });
++    expect(result.items).toHaveLength(1);
++    expect(result.total).toBe(3);
++  });
++
++  it('updates only the given fields, clears the phone and the notes', async () => {
++    const party = await repository.insert(db, tenantId, { ...input(), notes: 'Keep' });
++    const renamed = await repository.update(db, tenantId, party.id, { role: 'counsel', phone: null });
++    expect(renamed).toMatchObject({ name: 'Dana Whitfield', role: 'counsel', phone: null, notes: 'Keep' });
++    const cleared = await repository.update(db, tenantId, party.id, { notes: null });
++    expect(cleared?.notes).toBeNull();
+   });
+ 
+-  it('does not update a soft-deleted party', async () => {
+-    const id = await insertParty(tenantId);
+-    await db('parties').where({ id }).update({ deleted_at: db.fn.now() });
+-    expect(await repository.update(db, tenantId, id, { name: 'Z' })).toBeUndefined();
++  it('does not update across tenants, unknown ids or soft-deleted rows', async () => {
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    const other = await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
++    expect(await repository.update(db, tenantId, other.id, { name: 'Z' })).toBeUndefined();
++    expect(await repository.update(db, tenantId, randomUUID(), { name: 'Z' })).toBeUndefined();
++    const mine = await repository.insert(db, tenantId, input());
++    await db('parties').where({ id: mine.id }).update({ deleted_at: db.fn.now() });
++    expect(await repository.update(db, tenantId, mine.id, { name: 'Z' })).toBeUndefined();
+   });
+ });
+diff --git a/apps/api/src/modules/parties/parties.repository.ts b/apps/api/src/modules/parties/parties.repository.ts
+index f86819f..cef719c 100644
+--- a/apps/api/src/modules/parties/parties.repository.ts
++++ b/apps/api/src/modules/parties/parties.repository.ts
+@@ -1,5 +1,6 @@
+ import type { Party } from '@base/contracts';
+ import { scoped, type Executor } from '../../db/tenant-scope';
++import type { PageParams } from '../../http/pagination';
+ 
+ const TABLE = 'parties';
+ 
+@@ -10,6 +11,7 @@ type PartyRow = {
+   role: Party['role'];
+   email: string;
+   phone: string | null;
++  notes: string | null;
+   created_at: Date;
+ };
+ 
+@@ -20,14 +22,61 @@ const toParty = (row: PartyRow): Party => ({
+   role: row.role,
+   email: row.email,
+   phone: row.phone,
++  notes: row.notes,
+   createdAt: row.created_at.toISOString(),
+ });
+ 
++export async function list(db: Executor, tenantId: string, matterId: string, page: PageParams) {
++  const base = () => scoped(db, TABLE, tenantId).where('matter_id', matterId);
++  const counted = (await base().count({ count: '*' })) as unknown as { count: string }[];
++  const count = counted[0]?.count ?? '0';
++  const rows = (await base()
++    .orderBy([
++      { column: 'created_at', order: 'desc' },
++      { column: 'id', order: 'asc' },
++    ])
++    .limit(page.pageSize)
++    .offset(page.offset)) as PartyRow[];
++  return { items: rows.map(toParty), total: Number(count) };
++}
++
++export async function insert(
++  db: Executor,
++  tenantId: string,
++  input: {
++    matterId: string;
++    name: string;
++    role: Party['role'];
++    email: string;
++    phone?: string;
++    notes?: string;
++  },
++) {
++  const [row] = (await db(TABLE)
++    .insert({
++      tenant_id: tenantId,
++      matter_id: input.matterId,
++      name: input.name,
++      role: input.role,
++      email: input.email,
++      phone: input.phone ?? null,
++      notes: input.notes ?? null,
++    })
++    .returning('*')) as PartyRow[];
++  return toParty(row!);
++}
++
+ export async function update(
+   db: Executor,
+   tenantId: string,
+   id: string,
+-  patch: { name?: string; role?: Party['role']; email?: string; phone?: string | null },
++  patch: {
++    name?: string;
++    role?: Party['role'];
++    email?: string;
++    phone?: string | null;
++    notes?: string | null;
++  },
+ ) {
+   const [row] = (await scoped(db, TABLE, tenantId)
+     .where('id', id)
+@@ -36,6 +85,7 @@ export async function update(
+       ...(patch.role !== undefined && { role: patch.role }),
+       ...(patch.email !== undefined && { email: patch.email }),
+       ...(patch.phone !== undefined && { phone: patch.phone }),
++      ...(patch.notes !== undefined && { notes: patch.notes }),
+       updated_at: db.fn.now(),
+     })
+     .returning('*')) as PartyRow[];
+diff --git a/apps/api/src/modules/parties/parties.routes.test.ts b/apps/api/src/modules/parties/parties.routes.test.ts
+index c97cdca..5997a2c 100644
+--- a/apps/api/src/modules/parties/parties.routes.test.ts
++++ b/apps/api/src/modules/parties/parties.routes.test.ts
+@@ -38,10 +38,10 @@ describe('parties routes', () => {
+     expect(created.body).toMatchObject({ matterId, name: 'Dana Whitfield', role: 'witness', phone: '555-0100' });
+ 
+     const listed = await request(app).get(`/api/parties?matterId=${matterId}`).set(admin);
+-    expect(listed.body.map((p: { id: string }) => p.id)).toEqual([created.body.id]);
++    expect(listed.body.items.map((p: { id: string }) => p.id)).toEqual([created.body.id]);
+ 
+     expect((await request(app).delete(`/api/parties/${created.body.id}`).set(admin)).status).toBe(204);
+-    expect((await request(app).get(`/api/parties?matterId=${matterId}`).set(admin)).body).toEqual([]);
++    expect((await request(app).get(`/api/parties?matterId=${matterId}`).set(admin)).body.items).toEqual([]);
+     expect((await request(app).delete(`/api/parties/${created.body.id}`).set(admin)).status).toBe(404);
+   });
+ 
+@@ -55,12 +55,28 @@ describe('parties routes', () => {
+     const created = await request(app).post('/api/parties').set(admin).send(party());
+     const otherTenant = await createTenant();
+     const other = authHeaders(await createMember(otherTenant, 'admin'), otherTenant);
+-    expect((await request(app).get(`/api/parties?matterId=${matterId}`).set(other)).body).toEqual([]);
++    expect((await request(app).get(`/api/parties?matterId=${matterId}`).set(other)).body.items).toEqual([]);
+     expect((await request(app).post('/api/parties').set(other).send(party())).status).toBe(404);
+     expect((await request(app).delete(`/api/parties/${created.body.id}`).set(other)).status).toBe(404);
+     expect((await request(app).delete(`/api/parties/${randomUUID()}`).set(admin)).status).toBe(404);
+   });
+ 
++  it('stores notes, paginates the list and keeps viewers from adding parties', async () => {
++    const viewer = authHeaders(await createMember(tenantId, 'viewer'), tenantId);
++    expect((await request(app).post('/api/parties').set(viewer).send(party())).status).toBe(403);
++    const created = await request(app).post('/api/parties').set(admin).send(party({ notes: 'Call after 5pm' }));
++    expect(created.body.notes).toBe('Call after 5pm');
++    expect((await request(app).post('/api/parties').set(admin).send(party({ notes: '' }))).status).toBe(400);
++    const cleared = await request(app).patch(`/api/parties/${created.body.id}`).set(admin).send({ notes: null });
++    expect(cleared.body.notes).toBeNull();
++    expect(await db('audit_log').where({ action: 'create', entity: 'party' })).toHaveLength(1);
++
++    for (const name of ['B', 'C']) await request(app).post('/api/parties').set(admin).send(party({ name }));
++    const res = await request(app).get(`/api/parties?matterId=${matterId}&page=2&pageSize=2`).set(admin);
++    expect(res.body).toMatchObject({ page: 2, pageSize: 2, total: 3 });
++    expect(res.body.items).toHaveLength(1);
++  });
++
+   it('edits a party: members and admins can, viewers cannot', async () => {
+     const created = await request(app).post('/api/parties').set(admin).send(party());
+     const path = `/api/parties/${created.body.id}`;
+diff --git a/apps/api/src/modules/parties/parties.routes.ts b/apps/api/src/modules/parties/parties.routes.ts
+index a2b773a..491e4f3 100644
+--- a/apps/api/src/modules/parties/parties.routes.ts
++++ b/apps/api/src/modules/parties/parties.routes.ts
+@@ -1,68 +1,30 @@
+-import { PartyIdParam, UpdatePartyInput } from '@base/contracts';
++import { CreatePartyInput, PartyIdParam, PartyListQuery, UpdatePartyInput } from '@base/contracts';
+ import { Router } from 'express';
+ import { z } from 'zod';
+ import { requireAccess } from '../../auth/require-access';
+ import { requireAuth } from '../../auth/require-auth';
+ import { db } from '../../db/knex';
+-import { AppError, notFound } from '../../http/errors';
+-import { logger } from '../../logging/logger';
++import { AppError } from '../../http/errors';
+ import * as service from './parties.service';
+ 
+ export const partiesRouter = Router();
+ 
+-const listQuery = z.object({ matterId: z.string().uuid() });
+ const idParam = z.object({ id: z.string().uuid() });
+-const newParty = z.object({
+-  matterId: z.string().uuid(),
+-  name: z.string().trim().min(1).max(200),
+-  role: z.enum(['client', 'opposing', 'witness', 'counsel', 'other']),
+-  email: z.string().trim().email().max(200),
+-  phone: z.string().trim().min(1).max(50).optional(),
+-});
+ 
+-const present = (row: any) => ({
+-  id: row.id,
+-  matterId: row.matter_id,
+-  name: row.name,
+-  role: row.role,
+-  email: row.email,
+-  phone: row.phone,
+-  createdAt: row.created_at.toISOString(),
+-});
++const actor = (req: Express.Request) => ({ tenantId: req.tenantId!, actorId: req.user!.id });
+ 
+-partiesRouter.get('/', requireAuth, async (req, res) => {
+-  const { matterId } = listQuery.parse(req.query);
+-  const rows = await db('parties')
+-    .where({ tenant_id: req.tenantId, matter_id: matterId })
+-    .orderBy('created_at', 'desc');
+-  res.json(rows.map(present));
++partiesRouter.get('/', requireAuth, requireAccess('parties:read'), async (req, res) => {
++  res.json(await service.listParties(req.tenantId!, PartyListQuery.parse(req.query)));
+ });
+ 
+-partiesRouter.post('/', requireAuth, async (req, res) => {
+-  const input = newParty.parse(req.body);
+-  const matter = await db('matters')
+-    .where({ id: input.matterId, tenant_id: req.tenantId })
+-    .whereNull('deleted_at')
+-    .first('id');
+-  if (!matter) throw notFound('Matter');
+-  const [row] = await db('parties')
+-    .insert({
+-      tenant_id: req.tenantId,
+-      matter_id: input.matterId,
+-      name: input.name,
+-      role: input.role,
+-      email: input.email,
+-      phone: input.phone ?? null,
+-    })
+-    .returning('*');
+-  logger.info('party_created', { partyId: row.id, email: row.email });
+-  res.status(201).json(present(row));
++partiesRouter.post('/', requireAuth, requireAccess('parties:create'), async (req, res) => {
++  const input = CreatePartyInput.parse(req.body);
++  res.status(201).json(await service.createParty(actor(req), input));
+ });
+ 
+ partiesRouter.patch('/:id', requireAuth, requireAccess('parties:update'), async (req, res) => {
+   const input = UpdatePartyInput.parse(req.body);
+-  const actor = { tenantId: req.tenantId!, actorId: req.user!.id };
+-  res.json(await service.updateParty(actor, PartyIdParam.parse(req.params).id, input));
++  res.json(await service.updateParty(actor(req), PartyIdParam.parse(req.params).id, input));
+ });
+ 
+ partiesRouter.delete('/:id', requireAuth, async (req, res) => {
+diff --git a/apps/api/src/modules/parties/parties.service.test.ts b/apps/api/src/modules/parties/parties.service.test.ts
+index 5d89ddb..f215017 100644
+--- a/apps/api/src/modules/parties/parties.service.test.ts
++++ b/apps/api/src/modules/parties/parties.service.test.ts
+@@ -2,51 +2,59 @@ import { randomUUID } from 'node:crypto';
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { db } from '../../db/knex';
+ import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
+ import * as service from './parties.service';
+ 
+-async function insertParty(tenantId: string) {
+-  const [matter] = await db('matters')
+-    .insert({ tenant_id: tenantId, title: 'Matter', client_name: 'Initech' })
+-    .returning('id');
+-  const [row] = await db('parties')
+-    .insert({
+-      tenant_id: tenantId,
+-      matter_id: matter.id,
+-      name: 'Dana Whitfield',
+-      role: 'witness',
+-      email: 'dana@example.test',
+-    })
+-    .returning('*');
+-  return row.id as string;
+-}
+-
+ describe('parties service', () => {
+   let actor: { tenantId: string; actorId: string };
++  let matterId: string;
+ 
+   beforeEach(async () => {
+     await resetDb();
+     const tenantId = await createTenant();
+     actor = { tenantId, actorId: await createMember(tenantId) };
++    matterId = (await mattersRepository.insert(db, tenantId, { title: 'M', clientName: 'C' })).id;
+   });
+ 
+-  it('updates a party and writes one audit row', async () => {
+-    const id = await insertParty(actor.tenantId);
+-    const updated = await service.updateParty(actor, id, { name: 'Dana W.' });
+-    expect(updated).toMatchObject({ id, name: 'Dana W.' });
+-    const audit = await db('audit_log').where({ entity_id: id });
++  const input = () => ({ matterId, name: 'Dana Whitfield', role: 'witness' as const, email: 'dana@example.test' });
++
++  it('creates a party and one audit row', async () => {
++    const party = await service.createParty(actor, { ...input(), notes: 'Call after 5pm' });
++    expect(party).toMatchObject({ matterId, notes: 'Call after 5pm' });
++    const audit = await db('audit_log').where({ entity_id: party.id });
+     expect(audit).toHaveLength(1);
+-    expect(audit[0]).toMatchObject({ action: 'update', entity: 'party', actor_id: actor.actorId });
++    expect(audit[0]).toMatchObject({ action: 'create', entity: 'party', actor_id: actor.actorId });
+   });
+ 
+-  it('reports not found for unknown ids', async () => {
+-    await expect(service.updateParty(actor, randomUUID(), { name: 'Z' })).rejects.toMatchObject({
++  it('refuses a matter that is not in the tenant and creates nothing', async () => {
++    await expect(service.createParty(actor, { ...input(), matterId: randomUUID() })).rejects.toMatchObject({
+       status: 404,
++      message: 'Matter not found',
+     });
++    expect(await db('parties')).toHaveLength(0);
++  });
++
++  it('updates a party and audits it', async () => {
++    const party = await service.createParty(actor, input());
++    const updated = await service.updateParty(actor, party.id, { name: 'Dana W.', notes: 'Updated' });
++    expect(updated).toMatchObject({ name: 'Dana W.', notes: 'Updated' });
++    expect(await db('audit_log').where({ action: 'update', entity_id: party.id })).toHaveLength(1);
++  });
++
++  it('reports not found for unknown ids', async () => {
++    await expect(service.updateParty(actor, randomUUID(), { name: 'Z' })).rejects.toMatchObject({ status: 404 });
++  });
++
++  it('rolls back everything when the audit write fails', async () => {
++    await expect(service.createParty({ ...actor, actorId: randomUUID() }, input())).rejects.toThrow();
++    expect(await db('parties')).toHaveLength(0);
+   });
+ 
+-  it('rolls back the update when the audit write fails', async () => {
+-    const id = await insertParty(actor.tenantId);
+-    await expect(service.updateParty({ ...actor, actorId: randomUUID() }, id, { name: 'Z' })).rejects.toThrow();
+-    expect(await db('parties').where({ id }).first()).toMatchObject({ name: 'Dana Whitfield' });
++  it('lists a page with totals', async () => {
++    await service.createParty(actor, input());
++    await service.createParty(actor, input());
++    const result = await service.listParties(actor.tenantId, { matterId, page: 1, pageSize: 1 });
++    expect(result).toMatchObject({ page: 1, pageSize: 1, total: 2 });
++    expect(result.items).toHaveLength(1);
+   });
+ });
+diff --git a/apps/api/src/modules/parties/parties.service.ts b/apps/api/src/modules/parties/parties.service.ts
+index dac8965..193a4fa 100644
+--- a/apps/api/src/modules/parties/parties.service.ts
++++ b/apps/api/src/modules/parties/parties.service.ts
+@@ -1,12 +1,32 @@
+-import type { UpdatePartyInput } from '@base/contracts';
++import type { CreatePartyInput, PartyListQuery, UpdatePartyInput } from '@base/contracts';
+ import { recordAudit } from '../../audit/audit-log';
+ import { db } from '../../db/knex';
+ import { notFound } from '../../http/errors';
++import { parsePagination, toPage } from '../../http/pagination';
+ import { logger } from '../../logging/logger';
++import * as mattersRepository from '../matters/matters.repository';
+ import * as repository from './parties.repository';
+ 
+ export type Actor = { tenantId: string; actorId: string };
+ 
++export async function listParties(tenantId: string, query: PartyListQuery) {
++  const page = parsePagination(query);
++  const { items, total } = await repository.list(db, tenantId, query.matterId, page);
++  return toPage(items, total, page);
++}
++
++export function createParty(actor: Actor, input: CreatePartyInput) {
++  return db.transaction(async (trx) => {
++    if (!(await mattersRepository.findById(trx, actor.tenantId, input.matterId))) {
++      throw notFound('Matter');
++    }
++    const party = await repository.insert(trx, actor.tenantId, input);
++    await recordAudit(trx, { ...actor, action: 'create', entity: 'party', entityId: party.id });
++    logger.info('party_created', { partyId: party.id, matterId: party.matterId });
++    return party;
++  });
++}
++
+ export function updateParty(actor: Actor, id: string, input: UpdatePartyInput) {
+   return db.transaction(async (trx) => {
+     const party = await repository.update(trx, actor.tenantId, id, input);
+diff --git a/apps/web/src/features/parties/PartiesPage.tsx b/apps/web/src/features/parties/PartiesPage.tsx
+index d40ff54..cdcdefa 100644
+--- a/apps/web/src/features/parties/PartiesPage.tsx
++++ b/apps/web/src/features/parties/PartiesPage.tsx
+@@ -1,13 +1,13 @@
++import { useQueryClient } from '@tanstack/react-query';
+ import { useEffect, useState, type FormEvent } from 'react';
+ import { authHeaders } from '../../lib/session';
++import { partyKeys, useParties } from './queries';
+ 
+-type Party = { id: string; matterId: string; name: string; role: string; email: string; phone: string | null };
+ type MatterOption = { id: string; title: string };
+ 
+ export function PartiesPage() {
+   const [matters, setMatters] = useState<MatterOption[]>([]);
+   const [matterId, setMatterId] = useState('');
+-  const [parties, setParties] = useState<Party[]>([]);
+   const [error, setError] = useState(false);
+   const [name, setName] = useState('');
+   const [role, setRole] = useState('client');
+@@ -24,15 +24,10 @@ export function PartiesPage() {
+       .catch(() => setError(true));
+   }, []);
+ 
+-  const load = (id: string) =>
+-    fetch(`/api/parties?matterId=${id}`, { headers: authHeaders() })
+-      .then((res) => res.json())
+-      .then(setParties)
+-      .catch(() => setError(true));
+-
+-  useEffect(() => {
+-    if (matterId) void load(matterId);
+-  }, [matterId]);
++  const queryClient = useQueryClient();
++  const partiesQuery = useParties(matterId);
++  const parties = partiesQuery.data?.items ?? [];
++  const reload = () => queryClient.invalidateQueries({ queryKey: partyKeys.list(matterId) });
+ 
+   const add = async (event: FormEvent) => {
+     event.preventDefault();
+@@ -45,18 +40,18 @@ export function PartiesPage() {
+     setName('');
+     setEmail('');
+     setPhone('');
+-    await load(matterId);
++    await reload();
+   };
+ 
+   const remove = async (id: string) => {
+     await fetch(`/api/parties/${id}`, { method: 'DELETE', headers: authHeaders() });
+-    await load(matterId);
++    await reload();
+   };
+ 
+   return (
+     <section>
+       <h1>Parties</h1>
+-      {error && <p role="alert">Something went wrong.</p>}
++      {(error || partiesQuery.isError) && <p role="alert">Something went wrong.</p>}
+       <label>
+         Matter
+         <select value={matterId} onChange={(e) => setMatterId(e.target.value)}>
+diff --git a/apps/web/src/features/parties/api.ts b/apps/web/src/features/parties/api.ts
+new file mode 100644
+index 0000000..ea29d73
+--- /dev/null
++++ b/apps/web/src/features/parties/api.ts
+@@ -0,0 +1,9 @@
++import { PartyPageSchema } from '@base/contracts';
++import { authHeaders } from '../../lib/session';
++
++export async function fetchParties(matterId: string) {
++  const params = new URLSearchParams({ matterId, pageSize: '100' });
++  const res = await fetch(`/api/parties?${params}`, { headers: authHeaders() });
++  if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
++  return PartyPageSchema.parse(await res.json());
++}
+diff --git a/apps/web/src/features/parties/queries.ts b/apps/web/src/features/parties/queries.ts
+new file mode 100644
+index 0000000..276cbdb
+--- /dev/null
++++ b/apps/web/src/features/parties/queries.ts
+@@ -0,0 +1,14 @@
++import { useQuery } from '@tanstack/react-query';
++import { fetchParties } from './api';
++
++export const partyKeys = {
++  all: ['parties'] as const,
++  list: (matterId: string) => [...partyKeys.all, 'list', matterId] as const,
++};
++
++export const useParties = (matterId: string) =>
++  useQuery({
++    queryKey: partyKeys.list(matterId),
++    queryFn: () => fetchParties(matterId),
++    enabled: matterId !== '',
++  });
+diff --git a/packages/contracts/src/parties.ts b/packages/contracts/src/parties.ts
+index 4dbe956..8b9d6e7 100644
+--- a/packages/contracts/src/parties.ts
++++ b/packages/contracts/src/parties.ts
+@@ -1,4 +1,5 @@
+ import { z } from 'zod';
++import { PaginationQuerySchema, paginated } from './common';
+ 
+ export const PartyRoleSchema = z.enum(['client', 'opposing', 'witness', 'counsel', 'other']);
+ 
+@@ -9,19 +10,41 @@ export const PartySchema = z.object({
+   role: PartyRoleSchema,
+   email: z.string(),
+   phone: z.string().nullable(),
++  notes: z.string().nullable(),
+   createdAt: z.string(),
+ });
+ export type Party = z.infer<typeof PartySchema>;
+ 
++const NameField = z.string().trim().min(1).max(200);
++const EmailField = z.string().trim().pipe(z.email().max(200));
++const PhoneField = z.string().trim().min(1).max(50);
++const NotesField = z.string().trim().min(1).max(2000);
++
++export const CreatePartyInput = z.object({
++  matterId: z.uuid(),
++  name: NameField,
++  role: PartyRoleSchema,
++  email: EmailField,
++  phone: PhoneField.optional(),
++  notes: NotesField.optional(),
++});
++export type CreatePartyInput = z.infer<typeof CreatePartyInput>;
++
+ export const UpdatePartyInput = z
+   .object({
+-    name: z.string().trim().min(1).max(200),
++    name: NameField,
+     role: PartyRoleSchema,
+-    email: z.string().trim().pipe(z.email().max(200)),
+-    phone: z.string().trim().min(1).max(50).nullable(),
++    email: EmailField,
++    phone: PhoneField.nullable(),
++    notes: NotesField.nullable(),
+   })
+   .partial()
+   .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
+ export type UpdatePartyInput = z.infer<typeof UpdatePartyInput>;
+ 
++export const PartyListQuery = PaginationQuerySchema.extend({ matterId: z.uuid() });
++export type PartyListQuery = z.infer<typeof PartyListQuery>;
++
++export const PartyPageSchema = paginated(PartySchema);
++
+ export const PartyIdParam = z.object({ id: z.uuid() });

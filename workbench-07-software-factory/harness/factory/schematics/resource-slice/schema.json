@@ -1,0 +1,25 @@
+{
+  "properties": {
+    "name": {
+      "type": "string",
+      "label": "Resource name",
+      "description": "Singular camelCase name of the resource to add, such as client, deadline or timeEntry"
+    },
+    "plural": {
+      "type": "string",
+      "label": "Plural name",
+      "description": "Plural camelCase name, used for the table, the route path and the folders, such as clients, deadlines or timeEntries"
+    },
+    "fields": {
+      "type": "string",
+      "label": "Fields",
+      "description": "Comma-separated name:type fields, camelCase names, types string | text | integer | date | boolean | uuid, a trailing ? makes a field optional. At least one required string or text field is needed, the first one is shown in the list. Example: title:string,dueDate:date,priority:integer?"
+    },
+    "parent": {
+      "type": "string",
+      "label": "Parent resource",
+      "required": false,
+      "description": "Singular name of the resource this one belongs to, such as matter. Adds a required <parent>Id uuid field first, an index on it and a ?<parent>Id list filter. Leave out for a top-level resource"
+    }
+  }
+}

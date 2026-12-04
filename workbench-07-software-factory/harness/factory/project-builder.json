@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/@pbuilder/sdk/schemas/project-builder.schema.json",
+  "version": "1",
+  "collections": {
+    "default": {
+      "resource-slice": {
+        "path": "./schematics/resource-slice",
+        "title": "Adds a complete resource slice to the case management app",
+        "jobs": [
+          "add a resource",
+          "add a new entity with its api and page",
+          "add a CRUD module"
+        ],
+        "keywords": [
+          "resource",
+          "entity",
+          "crud",
+          "migration",
+          "repository",
+          "service",
+          "routes",
+          "contracts",
+          "page"
+        ],
+        "description": "Adds a new tenant-scoped resource following the Matters canon: an append-only migration, a repository over scoped(), a service with audit rows in the transaction, soft delete and pagination, authenticated and authorized routes mounted in app.ts, Zod contracts, the web api, query hooks, page, nav entry and MSW handlers, and the repository, service, route and page tests."
+      },
+      "conventions": {
+        "path": "./schematics/conventions",
+        "role": "evaluation",
+        "description": "Checks the visible conventions V1 to V8 of the case management app: no SQL in routes, services without req or res, requireAuth and requireAccess on every route, tenant data only through scoped(), append-only migrations, fetch only in features api.ts, shapes in packages/contracts, and tests per layer."
+      }
+    }
+  },
+  "externals": {},
+  "settings": {
+    "autoInstall": true,
+    "conflictPolicy": "child-wins",
+    "depValidation": "dev",
+    "schematicCollections": ["default"]
+  },
+  "glob": {
+    "exclude": [".git/**", "node_modules/**"]
+  }
+}

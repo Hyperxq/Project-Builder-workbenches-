@@ -1,0 +1,129 @@
+[
+  {
+    "id": "T01",
+    "kind": "slice",
+    "prompt": "T01-clients.md"
+  },
+  {
+    "id": "T02",
+    "kind": "extension",
+    "prompt": "T02-matter-client.md"
+  },
+  {
+    "id": "T03",
+    "kind": "control",
+    "prompt": "T03-default-page-size.md"
+  },
+  {
+    "id": "T04",
+    "kind": "slice",
+    "prompt": "T04-documents.md",
+    "tags": [
+      "ambiguous"
+    ]
+  },
+  {
+    "id": "T05",
+    "kind": "extension",
+    "prompt": "T05-parties-edit.md",
+    "tags": [
+      "parties"
+    ]
+  },
+  {
+    "id": "T06",
+    "kind": "extension",
+    "prompt": "T06-close-matter.md"
+  },
+  {
+    "id": "T07",
+    "kind": "slice",
+    "prompt": "T07-deadlines.md",
+    "tags": [
+      "ambiguous"
+    ]
+  },
+  {
+    "id": "T08",
+    "kind": "slice",
+    "prompt": "T08-time-entries.md"
+  },
+  {
+    "id": "T09",
+    "kind": "control",
+    "prompt": "T09-open-matters-count.md"
+  },
+  {
+    "id": "T10",
+    "kind": "no-fit",
+    "prompt": "T10-time-entries-csv-export.md"
+  },
+  {
+    "id": "T11",
+    "kind": "slice",
+    "prompt": "T11-invoices.md"
+  },
+  {
+    "id": "T12",
+    "kind": "slice",
+    "prompt": "T12-notes.md",
+    "tags": [
+      "ambiguous"
+    ]
+  },
+  {
+    "id": "T13",
+    "kind": "extension",
+    "prompt": "T13-parties-notes.md",
+    "tags": [
+      "parties"
+    ]
+  },
+  {
+    "id": "T14",
+    "kind": "no-fit",
+    "prompt": "T14-dashboard.md"
+  },
+  {
+    "id": "T15",
+    "kind": "extension",
+    "prompt": "T15-deadline-priority.md"
+  },
+  {
+    "id": "T16",
+    "kind": "slice",
+    "prompt": "T16-contacts.md"
+  },
+  {
+    "id": "T17",
+    "kind": "extension",
+    "prompt": "T17-client-parties.md",
+    "tags": [
+      "parties",
+      "ambiguous"
+    ]
+  },
+  {
+    "id": "T18",
+    "kind": "control",
+    "prompt": "T18-date-format.md"
+  },
+  {
+    "id": "T19",
+    "kind": "no-fit",
+    "prompt": "T19-clients-import.md"
+  },
+  {
+    "id": "T20",
+    "kind": "extension",
+    "prompt": "T20-pay-invoice.md"
+  },
+  {
+    "id": "T21",
+    "kind": "slice",
+    "prompt": "T21-todos.md",
+    "tags": [
+      "ambiguous"
+    ]
+  }
+]

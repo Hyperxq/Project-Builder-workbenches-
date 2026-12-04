@@ -1,0 +1,866 @@
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+index c02a7e3..1b68b8f 100644
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -10,6 +10,7 @@ import { mattersRouter } from './modules/matters/matters.routes';
+ import { notesRouter } from './modules/notes/notes.routes';
+ import { partiesRouter } from './modules/parties/parties.routes';
+ import { timeEntriesRouter } from './modules/time-entries/time-entries.routes';
++import { todosRouter } from './modules/todos/todos.routes';
+ 
+ export function buildApp() {
+   const app = express();
+@@ -27,6 +28,7 @@ export function buildApp() {
+   app.use('/api/notes', notesRouter);
+   app.use('/api/dashboard', dashboardRouter);
+   app.use('/api/contacts', contactsRouter);
++  app.use('/api/todos', todosRouter);
+   app.use(errorMiddleware);
+   return app;
+ }
+diff --git a/apps/api/src/db/migrations/20260113000001_create_todos.ts b/apps/api/src/db/migrations/20260113000001_create_todos.ts
+new file mode 100644
+index 0000000..90caf6f
+--- /dev/null
++++ b/apps/api/src/db/migrations/20260113000001_create_todos.ts
+@@ -0,0 +1,20 @@
++import type { Knex } from 'knex';
++
++export async function up(db: Knex) {
++  await db.schema.createTable('todos', (t) => {
++    t.uuid('id').primary().defaultTo(db.raw('gen_random_uuid()'));
++    t.uuid('tenant_id').notNullable().references('tenants.id');
++    t.uuid('matter_id').notNullable().references('matters.id');
++    t.text('title').notNullable();
++    t.boolean('done').notNullable().defaultTo(false);
++    t.uuid('assignee_id').nullable().references('users.id');
++    t.timestamp('created_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
++    t.timestamp('updated_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
++    t.timestamp('deleted_at', { useTz: true }).nullable();
++    t.index(['tenant_id', 'matter_id', 'created_at']);
++  });
++}
++
++export async function down(db: Knex) {
++  await db.schema.dropTable('todos');
++}
+diff --git a/apps/api/src/modules/todos/todos.repository.test.ts b/apps/api/src/modules/todos/todos.repository.test.ts
+new file mode 100644
+index 0000000..c6479e7
+--- /dev/null
++++ b/apps/api/src/modules/todos/todos.repository.test.ts
+@@ -0,0 +1,72 @@
++import { randomUUID } from 'node:crypto';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { db } from '../../db/knex';
++import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as mattersRepository from '../matters/matters.repository';
++import * as repository from './todos.repository';
++
++const page = { page: 1, pageSize: 10, offset: 0 };
++
++describe('todos repository', () => {
++  let tenantId: string;
++  let otherTenantId: string;
++  let matterId: string;
++
++  beforeEach(async () => {
++    await resetDb();
++    tenantId = await createTenant('A');
++    otherTenantId = await createTenant('B');
++    matterId = (await mattersRepository.insert(db, tenantId, { title: 'M', clientName: 'C' })).id;
++  });
++
++  const input = (title = 'Call the court') => ({ matterId, title });
++
++  it('inserts a not-done, unassigned todo and finds it inside its tenant', async () => {
++    const todo = await repository.insert(db, tenantId, input());
++    expect(todo).toMatchObject({ done: false, assigneeId: null });
++    expect(await repository.findById(db, tenantId, todo.id)).toEqual(todo);
++  });
++
++  it('lists open todos first, then by creation, only for the given matter and tenant', async () => {
++    const first = await repository.insert(db, tenantId, input('first'));
++    const second = await repository.insert(db, tenantId, input('second'));
++    await repository.update(db, tenantId, first.id, { done: true });
++    const otherMatter = await mattersRepository.insert(db, tenantId, { title: 'N', clientName: 'C' });
++    await repository.insert(db, tenantId, { ...input(), matterId: otherMatter.id });
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
++    const result = await repository.list(db, tenantId, { matterId }, page);
++    expect(result.items.map((t) => t.id)).toEqual([second.id, first.id]);
++    expect(result.total).toBe(2);
++    const done = await repository.list(db, tenantId, { matterId, done: true }, page);
++    expect(done.items.map((t) => t.id)).toEqual([first.id]);
++  });
++
++  it('paginates and counts the full set', async () => {
++    for (let i = 0; i < 3; i++) await repository.insert(db, tenantId, input(`T${i}`));
++    const result = await repository.list(db, tenantId, { matterId }, { page: 2, pageSize: 2, offset: 2 });
++    expect(result.items).toHaveLength(1);
++    expect(result.total).toBe(3);
++  });
++
++  it('knows which users belong to the tenant', async () => {
++    const member = await createMember(tenantId);
++    expect(await repository.isMember(db, tenantId, member)).toBe(true);
++    expect(await repository.isMember(db, otherTenantId, member)).toBe(false);
++  });
++
++  it('soft deletes: the row stays but disappears from reads', async () => {
++    const todo = await repository.insert(db, tenantId, input());
++    expect(await repository.softDelete(db, tenantId, todo.id)).toBe(true);
++    expect(await repository.findById(db, tenantId, todo.id)).toBeUndefined();
++    expect((await db('todos').where({ id: todo.id }).first()).deleted_at).not.toBeNull();
++  });
++
++  it('does not update or delete across tenants', async () => {
++    const foreign = await mattersRepository.insert(db, otherTenantId, { title: 'X', clientName: 'C' });
++    const todo = await repository.insert(db, otherTenantId, { ...input(), matterId: foreign.id });
++    expect(await repository.update(db, tenantId, todo.id, { done: true })).toBeUndefined();
++    expect(await repository.softDelete(db, tenantId, todo.id)).toBe(false);
++    expect(await repository.softDelete(db, tenantId, randomUUID())).toBe(false);
++  });
++});
+diff --git a/apps/api/src/modules/todos/todos.repository.ts b/apps/api/src/modules/todos/todos.repository.ts
+new file mode 100644
+index 0000000..dc3711c
+--- /dev/null
++++ b/apps/api/src/modules/todos/todos.repository.ts
+@@ -0,0 +1,100 @@
++import type { Todo } from '@base/contracts';
++import { scoped, type Executor } from '../../db/tenant-scope';
++import type { PageParams } from '../../http/pagination';
++
++const TABLE = 'todos';
++
++type TodoRow = {
++  id: string;
++  matter_id: string;
++  title: string;
++  done: boolean;
++  assignee_id: string | null;
++  created_at: Date;
++  updated_at: Date;
++};
++
++const toTodo = (row: TodoRow): Todo => ({
++  id: row.id,
++  matterId: row.matter_id,
++  title: row.title,
++  done: row.done,
++  assigneeId: row.assignee_id,
++  createdAt: row.created_at.toISOString(),
++  updatedAt: row.updated_at.toISOString(),
++});
++
++export async function list(
++  db: Executor,
++  tenantId: string,
++  filter: { matterId: string; done?: boolean },
++  page: PageParams,
++) {
++  const base = () => {
++    const query = scoped(db, TABLE, tenantId).where('matter_id', filter.matterId);
++    return filter.done === undefined ? query : query.where('done', filter.done);
++  };
++  const counted = (await base().count({ count: '*' })) as unknown as { count: string }[];
++  const count = counted[0]?.count ?? '0';
++  const rows = (await base()
++    .orderBy([
++      { column: 'done', order: 'asc' },
++      { column: 'created_at', order: 'asc' },
++      { column: 'id', order: 'asc' },
++    ])
++    .limit(page.pageSize)
++    .offset(page.offset)) as TodoRow[];
++  return { items: rows.map(toTodo), total: Number(count) };
++}
++
++export async function findById(db: Executor, tenantId: string, id: string) {
++  const row = (await scoped(db, TABLE, tenantId).where('id', id).first()) as TodoRow | undefined;
++  return row ? toTodo(row) : undefined;
++}
++
++export async function insert(
++  db: Executor,
++  tenantId: string,
++  input: { matterId: string; title: string; done?: boolean; assigneeId?: string | null },
++) {
++  const [row] = (await db(TABLE)
++    .insert({
++      tenant_id: tenantId,
++      matter_id: input.matterId,
++      title: input.title,
++      done: input.done ?? false,
++      assignee_id: input.assigneeId ?? null,
++    })
++    .returning('*')) as TodoRow[];
++  return toTodo(row!);
++}
++
++export async function update(
++  db: Executor,
++  tenantId: string,
++  id: string,
++  patch: { title?: string; done?: boolean; assigneeId?: string | null },
++) {
++  const [row] = (await scoped(db, TABLE, tenantId)
++    .where('id', id)
++    .update({
++      ...(patch.title !== undefined && { title: patch.title }),
++      ...(patch.done !== undefined && { done: patch.done }),
++      ...(patch.assigneeId !== undefined && { assignee_id: patch.assigneeId }),
++      updated_at: db.fn.now(),
++    })
++    .returning('*')) as TodoRow[];
++  return row ? toTodo(row) : undefined;
++}
++
++export async function softDelete(db: Executor, tenantId: string, id: string) {
++  const affected = await scoped(db, TABLE, tenantId)
++    .where('id', id)
++    .update({ deleted_at: db.fn.now(), updated_at: db.fn.now() });
++  return affected > 0;
++}
++
++// Memberships carry no deleted_at, so they are read directly instead of through scoped().
++export async function isMember(db: Executor, tenantId: string, userId: string) {
++  return Boolean(await db('memberships').where({ tenant_id: tenantId, user_id: userId }).first('user_id'));
++}
+diff --git a/apps/api/src/modules/todos/todos.routes.test.ts b/apps/api/src/modules/todos/todos.routes.test.ts
+new file mode 100644
+index 0000000..502c584
+--- /dev/null
++++ b/apps/api/src/modules/todos/todos.routes.test.ts
+@@ -0,0 +1,79 @@
++import { randomUUID } from 'node:crypto';
++import request from 'supertest';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { buildApp } from '../../app';
++import { db } from '../../db/knex';
++import { authHeaders, createMember, createTenant, resetDb } from '../../test/helpers';
++
++const app = buildApp();
++
++describe('todos routes', () => {
++  let tenantId: string;
++  let adminId: string;
++  let admin: Record<string, string>;
++  let viewer: Record<string, string>;
++  let matterId: string;
++
++  beforeEach(async () => {
++    await resetDb();
++    tenantId = await createTenant();
++    adminId = await createMember(tenantId, 'admin');
++    admin = authHeaders(adminId, tenantId);
++    viewer = authHeaders(await createMember(tenantId, 'viewer'), tenantId);
++    matterId = (await request(app).post('/api/matters').set(admin).send({ title: 'M', clientName: 'C' })).body.id;
++  });
++
++  const body = (title = 'Call the court') => ({ matterId, title });
++
++  it('answers 401 without credentials and 403 without membership', async () => {
++    expect((await request(app).get(`/api/todos?matterId=${matterId}`)).status).toBe(401);
++    const stranger = authHeaders(randomUUID(), tenantId);
++    expect((await request(app).get(`/api/todos?matterId=${matterId}`).set(stranger)).status).toBe(403);
++  });
++
++  it('lets a viewer read but not create', async () => {
++    expect((await request(app).get(`/api/todos?matterId=${matterId}`).set(viewer)).status).toBe(200);
++    expect((await request(app).post('/api/todos').set(viewer).send(body())).status).toBe(403);
++  });
++
++  it('creates, lists, filters by done, updates and deletes a todo', async () => {
++    const created = await request(app).post('/api/todos').set(admin).send({ ...body(), assigneeId: adminId });
++    expect(created.status).toBe(201);
++    expect(created.body).toMatchObject({ matterId, title: 'Call the court', done: false, assigneeId: adminId });
++    await request(app).post('/api/todos').set(admin).send(body('Other'));
++    const patched = await request(app).patch(`/api/todos/${created.body.id}`).set(admin).send({ done: true });
++    expect(patched.body.done).toBe(true);
++    const all = await request(app).get(`/api/todos?matterId=${matterId}`).set(admin);
++    expect(all.body).toMatchObject({ page: 1, pageSize: 25, total: 2 });
++    expect(all.body.items[1].id).toBe(created.body.id);
++    const open = await request(app).get(`/api/todos?matterId=${matterId}&done=false`).set(admin);
++    expect(open.body.total).toBe(1);
++    expect((await request(app).delete(`/api/todos/${created.body.id}`).set(admin)).status).toBe(204);
++    expect((await request(app).delete(`/api/todos/${created.body.id}`).set(admin)).status).toBe(404);
++    expect(await db('audit_log').where({ entity: 'todo' }).count({ count: '*' }).first()).toMatchObject({
++      count: '4',
++    });
++  });
++
++  it('rejects invalid input and a missing matterId filter with the error envelope', async () => {
++    const bad = await request(app).post('/api/todos').set(admin).send({ ...body(), done: 'yes' });
++    expect(bad.status).toBe(400);
++    expect(bad.body.error.code).toBe('validation_error');
++    expect((await request(app).post('/api/todos').set(admin).send({ ...body(), assigneeId: 'x' })).status).toBe(400);
++    expect((await request(app).get('/api/todos').set(admin)).status).toBe(400);
++    expect((await request(app).get(`/api/todos?matterId=${matterId}&done=maybe`).set(admin)).status).toBe(400);
++  });
++
++  it('answers 404 for an assignee of another tenant, a foreign matter, and hides foreign todos', async () => {
++    const otherTenant = await createTenant();
++    const otherUser = await createMember(otherTenant, 'admin');
++    const other = authHeaders(otherUser, otherTenant);
++    const assigned = await request(app).post('/api/todos').set(admin).send({ ...body(), assigneeId: otherUser });
++    expect(assigned.status).toBe(404);
++    const foreignMatter = (await request(app).post('/api/matters').set(other).send({ title: 'X', clientName: 'Y' })).body.id;
++    expect((await request(app).post('/api/todos').set(admin).send({ ...body(), matterId: foreignMatter })).status).toBe(404);
++    const created = await request(app).post('/api/todos').set(other).send({ ...body(), matterId: foreignMatter });
++    expect((await request(app).patch(`/api/todos/${created.body.id}`).set(admin).send({ done: true })).status).toBe(404);
++    expect((await request(app).get(`/api/todos?matterId=${foreignMatter}`).set(admin)).body.total).toBe(0);
++  });
++});
+diff --git a/apps/api/src/modules/todos/todos.routes.ts b/apps/api/src/modules/todos/todos.routes.ts
+new file mode 100644
+index 0000000..8c20e01
+--- /dev/null
++++ b/apps/api/src/modules/todos/todos.routes.ts
+@@ -0,0 +1,33 @@
++import {
++  CreateTodoInput,
++  TodoIdParam,
++  TodoListQuery,
++  UpdateTodoInput,
++} from '@base/contracts';
++import { Router } from 'express';
++import { requireAccess } from '../../auth/require-access';
++import { requireAuth } from '../../auth/require-auth';
++import * as service from './todos.service';
++
++export const todosRouter = Router();
++
++const actor = (req: Express.Request) => ({ tenantId: req.tenantId!, actorId: req.user!.id });
++
++todosRouter.get('/', requireAuth, requireAccess('todos:read'), async (req, res) => {
++  res.json(await service.listTodos(req.tenantId!, TodoListQuery.parse(req.query)));
++});
++
++todosRouter.post('/', requireAuth, requireAccess('todos:create'), async (req, res) => {
++  const input = CreateTodoInput.parse(req.body);
++  res.status(201).json(await service.createTodo(actor(req), input));
++});
++
++todosRouter.patch('/:id', requireAuth, requireAccess('todos:update'), async (req, res) => {
++  const input = UpdateTodoInput.parse(req.body);
++  res.json(await service.updateTodo(actor(req), TodoIdParam.parse(req.params).id, input));
++});
++
++todosRouter.delete('/:id', requireAuth, requireAccess('todos:delete'), async (req, res) => {
++  await service.deleteTodo(actor(req), TodoIdParam.parse(req.params).id);
++  res.status(204).end();
++});
+diff --git a/apps/api/src/modules/todos/todos.service.test.ts b/apps/api/src/modules/todos/todos.service.test.ts
+new file mode 100644
+index 0000000..2041c56
+--- /dev/null
++++ b/apps/api/src/modules/todos/todos.service.test.ts
+@@ -0,0 +1,70 @@
++import { randomUUID } from 'node:crypto';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { db } from '../../db/knex';
++import { createMember, createTenant, resetDb } from '../../test/helpers';
++import * as mattersService from '../matters/matters.service';
++import * as service from './todos.service';
++
++describe('todos service', () => {
++  let actor: { tenantId: string; actorId: string };
++  let matterId: string;
++
++  beforeEach(async () => {
++    await resetDb();
++    const tenantId = await createTenant();
++    actor = { tenantId, actorId: await createMember(tenantId) };
++    matterId = (await mattersService.createMatter(actor, { title: 'M', clientName: 'C' })).id;
++  });
++
++  const input = () => ({ matterId, title: 'Call the court' });
++
++  it('creates a todo with an assignee from the tenant and one audit row', async () => {
++    const todo = await service.createTodo(actor, { ...input(), assigneeId: actor.actorId });
++    expect(todo.assigneeId).toBe(actor.actorId);
++    const audit = await db('audit_log').where({ entity_id: todo.id });
++    expect(audit).toHaveLength(1);
++    expect(audit[0]).toMatchObject({ action: 'create', entity: 'todo', actor_id: actor.actorId });
++  });
++
++  it('refuses unknown matters and assignees outside the tenant, writing nothing', async () => {
++    await expect(service.createTodo(actor, { ...input(), matterId: randomUUID() })).rejects.toMatchObject({
++      status: 404,
++    });
++    const otherTenant = await createTenant();
++    const stranger = await createMember(otherTenant);
++    await expect(service.createTodo(actor, { ...input(), assigneeId: stranger })).rejects.toMatchObject({
++      status: 404,
++    });
++    expect(await db('todos')).toHaveLength(0);
++    const todo = await service.createTodo(actor, input());
++    await expect(service.updateTodo(actor, todo.id, { assigneeId: stranger })).rejects.toMatchObject({
++      status: 404,
++    });
++  });
++
++  it('marks a todo done, unassigns it, deletes it softly and audits each change', async () => {
++    const todo = await service.createTodo(actor, { ...input(), assigneeId: actor.actorId });
++    expect(await service.updateTodo(actor, todo.id, { done: true, assigneeId: null })).toMatchObject({
++      done: true,
++      assigneeId: null,
++    });
++    await service.deleteTodo(actor, todo.id);
++    expect(await db('todos').where({ id: todo.id }).whereNotNull('deleted_at')).toHaveLength(1);
++    expect(await db('audit_log').where({ entity_id: todo.id })).toHaveLength(3);
++  });
++
++  it('rolls back everything when the audit write fails', async () => {
++    await expect(service.createTodo({ ...actor, actorId: randomUUID() }, input())).rejects.toThrow();
++    expect(await db('todos')).toHaveLength(0);
++  });
++
++  it('lists a page with totals and reports not found for unknown ids', async () => {
++    await service.createTodo(actor, input());
++    await service.createTodo(actor, input());
++    const result = await service.listTodos(actor.tenantId, { page: 1, pageSize: 1, matterId });
++    expect(result).toMatchObject({ page: 1, pageSize: 1, total: 2 });
++    await expect(service.updateTodo(actor, randomUUID(), { done: true })).rejects.toMatchObject({
++      status: 404,
++    });
++  });
++});
+diff --git a/apps/api/src/modules/todos/todos.service.ts b/apps/api/src/modules/todos/todos.service.ts
+new file mode 100644
+index 0000000..0658be3
+--- /dev/null
++++ b/apps/api/src/modules/todos/todos.service.ts
+@@ -0,0 +1,55 @@
++import type { CreateTodoInput, TodoListQuery, UpdateTodoInput } from '@base/contracts';
++import { recordAudit } from '../../audit/audit-log';
++import { db } from '../../db/knex';
++import type { Executor } from '../../db/tenant-scope';
++import { notFound } from '../../http/errors';
++import { parsePagination, toPage } from '../../http/pagination';
++import { logger } from '../../logging/logger';
++import * as mattersRepository from '../matters/matters.repository';
++import * as repository from './todos.repository';
++
++export type Actor = { tenantId: string; actorId: string };
++
++async function assertAssignee(trx: Executor, tenantId: string, assigneeId?: string | null) {
++  if (assigneeId && !(await repository.isMember(trx, tenantId, assigneeId))) {
++    throw notFound('Assignee');
++  }
++}
++
++export async function listTodos(tenantId: string, query: TodoListQuery) {
++  const page = parsePagination(query);
++  const filter = { matterId: query.matterId, done: query.done };
++  const { items, total } = await repository.list(db, tenantId, filter, page);
++  return toPage(items, total, page);
++}
++
++export function createTodo(actor: Actor, input: CreateTodoInput) {
++  return db.transaction(async (trx) => {
++    if (!(await mattersRepository.findById(trx, actor.tenantId, input.matterId))) {
++      throw notFound('Matter');
++    }
++    await assertAssignee(trx, actor.tenantId, input.assigneeId);
++    const todo = await repository.insert(trx, actor.tenantId, input);
++    await recordAudit(trx, { ...actor, action: 'create', entity: 'todo', entityId: todo.id });
++    logger.info('todo_created', { todoId: todo.id, matterId: todo.matterId });
++    return todo;
++  });
++}
++
++export function updateTodo(actor: Actor, id: string, input: UpdateTodoInput) {
++  return db.transaction(async (trx) => {
++    await assertAssignee(trx, actor.tenantId, input.assigneeId);
++    const todo = await repository.update(trx, actor.tenantId, id, input);
++    if (!todo) throw notFound('Todo');
++    await recordAudit(trx, { ...actor, action: 'update', entity: 'todo', entityId: id });
++    return todo;
++  });
++}
++
++export function deleteTodo(actor: Actor, id: string) {
++  return db.transaction(async (trx) => {
++    const deleted = await repository.softDelete(trx, actor.tenantId, id);
++    if (!deleted) throw notFound('Todo');
++    await recordAudit(trx, { ...actor, action: 'delete', entity: 'todo', entityId: id });
++  });
++}
+diff --git a/apps/api/src/test/helpers.ts b/apps/api/src/test/helpers.ts
+index 7674095..6657174 100644
+--- a/apps/api/src/test/helpers.ts
++++ b/apps/api/src/test/helpers.ts
+@@ -4,7 +4,7 @@ import { db } from '../db/knex';
+ export type Role = 'admin' | 'member' | 'viewer';
+ 
+ export async function resetDb() {
+-  await db.raw('TRUNCATE audit_log, clients, contacts, deadlines, documents, invoices, matters, memberships, notes, time_entries, users, tenants RESTART IDENTITY CASCADE');
++  await db.raw('TRUNCATE audit_log, clients, contacts, deadlines, documents, invoices, matters, memberships, notes, todos, time_entries, users, tenants RESTART IDENTITY CASCADE');
+ }
+ 
+ export async function createTenant(name = 'Tenant') {
+diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
+index c1a4cff..8b6f655 100644
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -9,6 +9,7 @@ import { useOpenMattersCount } from './features/matters/queries';
+ import { NotesPage } from './features/notes/NotesPage';
+ import { PartiesPage } from './features/parties/PartiesPage';
+ import { TimeEntriesPage } from './features/time-entries/TimeEntriesPage';
++import { TodosPage } from './features/todos/TodosPage';
+ 
+ const FEATURES: { id: string; label: string; page: ReactNode }[] = [
+   { id: 'matters', label: 'Matters', page: <MattersPage /> },
+@@ -20,6 +21,7 @@ const FEATURES: { id: string; label: string; page: ReactNode }[] = [
+   { id: 'invoices', label: 'Invoices', page: <InvoicesPage /> },
+   { id: 'notes', label: 'Notes', page: <NotesPage /> },
+   { id: 'contacts', label: 'Contacts', page: <ContactsPage /> },
++  { id: 'todos', label: 'To-dos', page: <TodosPage /> },
+ ];
+ 
+ export function App() {
+diff --git a/apps/web/src/features/todos/TodosPage.test.tsx b/apps/web/src/features/todos/TodosPage.test.tsx
+new file mode 100644
+index 0000000..04f0fe6
+--- /dev/null
++++ b/apps/web/src/features/todos/TodosPage.test.tsx
+@@ -0,0 +1,40 @@
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import { render, screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { describe, expect, it } from 'vitest';
++import { TodosPage } from './TodosPage';
++
++function renderPage() {
++  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  render(
++    <QueryClientProvider client={client}>
++      <TodosPage />
++    </QueryClientProvider>,
++  );
++}
++
++describe('TodosPage', () => {
++  it('lists the to-dos of the selected matter and paginates', async () => {
++    renderPage();
++    expect(await screen.findByLabelText('To-do 1')).not.toBeChecked();
++    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
++
++    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
++    expect(await screen.findByLabelText('To-do 11')).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
++  });
++
++  it('adds a to-do and shows it in the list', async () => {
++    renderPage();
++    await screen.findByLabelText('To-do 1');
++    await userEvent.type(screen.getByLabelText('Title'), 'Serve the claim');
++    await userEvent.click(screen.getByRole('button', { name: 'Add to-do' }));
++    expect(await screen.findByLabelText('Serve the claim')).toBeInTheDocument();
++  });
++
++  it('marks a to-do done', async () => {
++    renderPage();
++    await userEvent.click(await screen.findByLabelText('To-do 2'));
++    expect(await screen.findByLabelText('To-do 2')).toBeChecked();
++  });
++});
+diff --git a/apps/web/src/features/todos/TodosPage.tsx b/apps/web/src/features/todos/TodosPage.tsx
+new file mode 100644
+index 0000000..b963237
+--- /dev/null
++++ b/apps/web/src/features/todos/TodosPage.tsx
+@@ -0,0 +1,81 @@
++import { useState, type FormEvent } from 'react';
++import { useMatters } from '../matters/queries';
++import { useCreateTodo, useTodos, useUpdateTodo } from './queries';
++
++export function TodosPage() {
++  const [page, setPage] = useState(1);
++  const [chosenMatterId, setChosenMatterId] = useState<string>();
++  const [title, setTitle] = useState('');
++  const matters = useMatters(1, 100);
++  const matterId = chosenMatterId ?? matters.data?.items[0]?.id;
++  const todos = useTodos(matterId, page);
++  const createTodo = useCreateTodo();
++  const updateTodo = useUpdateTodo();
++
++  const submit = (event: FormEvent) => {
++    event.preventDefault();
++    if (!matterId) return;
++    createTodo.mutate({ matterId, title }, { onSuccess: () => setTitle('') });
++  };
++
++  const totalPages = todos.data ? Math.max(1, Math.ceil(todos.data.total / todos.data.pageSize)) : 1;
++
++  return (
++    <section>
++      <h1>To-dos</h1>
++      <label>
++        Matter
++        <select
++          value={matterId ?? ''}
++          onChange={(e) => {
++            setChosenMatterId(e.target.value);
++            setPage(1);
++          }}
++        >
++          {matters.data?.items.map((matter) => (
++            <option key={matter.id} value={matter.id}>
++              {matter.title}
++            </option>
++          ))}
++        </select>
++      </label>
++      <form onSubmit={submit}>
++        <label>
++          Title
++          <input value={title} onChange={(e) => setTitle(e.target.value)} required />
++        </label>
++        <button type="submit" disabled={createTodo.isPending || !matterId}>
++          Add to-do
++        </button>
++      </form>
++      {todos.isError && <p role="alert">Could not load to-dos.</p>}
++      {todos.data && (
++        <>
++          <ul>
++            {todos.data.items.map((todo) => (
++              <li key={todo.id}>
++                <label>
++                  <input
++                    type="checkbox"
++                    checked={todo.done}
++                    onChange={(e) => updateTodo.mutate({ id: todo.id, input: { done: e.target.checked } })}
++                  />
++                  {todo.title}
++                </label>
++              </li>
++            ))}
++          </ul>
++          <button onClick={() => setPage(page - 1)} disabled={page <= 1}>
++            Previous
++          </button>
++          <span>
++            Page {page} of {totalPages}
++          </span>
++          <button onClick={() => setPage(page + 1)} disabled={page >= totalPages}>
++            Next
++          </button>
++        </>
++      )}
++    </section>
++  );
++}
+diff --git a/apps/web/src/features/todos/api.ts b/apps/web/src/features/todos/api.ts
+new file mode 100644
+index 0000000..da55c19
+--- /dev/null
++++ b/apps/web/src/features/todos/api.ts
+@@ -0,0 +1,38 @@
++import {
++  TodoPageSchema,
++  TodoSchema,
++  type CreateTodoInput,
++  type TodoListQuery,
++  type UpdateTodoInput,
++} from '@base/contracts';
++import { authHeaders } from '../../lib/session';
++
++async function request(path: string, init?: RequestInit) {
++  const res = await fetch(path, {
++    ...init,
++    headers: { 'Content-Type': 'application/json', ...authHeaders() },
++  });
++  if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
++  return res.json();
++}
++
++export async function fetchTodos(query: Pick<TodoListQuery, 'matterId' | 'page' | 'pageSize'>) {
++  const params = new URLSearchParams({
++    matterId: query.matterId,
++    page: String(query.page),
++    pageSize: String(query.pageSize),
++  });
++  return TodoPageSchema.parse(await request(`/api/todos?${params}`));
++}
++
++export async function postTodo(input: CreateTodoInput) {
++  return TodoSchema.parse(
++    await request('/api/todos', { method: 'POST', body: JSON.stringify(input) }),
++  );
++}
++
++export async function patchTodo(id: string, input: UpdateTodoInput) {
++  return TodoSchema.parse(
++    await request(`/api/todos/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
++  );
++}
+diff --git a/apps/web/src/features/todos/queries.ts b/apps/web/src/features/todos/queries.ts
+new file mode 100644
+index 0000000..0014a0e
+--- /dev/null
++++ b/apps/web/src/features/todos/queries.ts
+@@ -0,0 +1,32 @@
++import type { CreateTodoInput, UpdateTodoInput } from '@base/contracts';
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { fetchTodos, patchTodo, postTodo } from './api';
++
++export const todoKeys = {
++  all: ['todos'] as const,
++  list: (matterId: string, page: number, pageSize: number) =>
++    [...todoKeys.all, 'list', matterId, page, pageSize] as const,
++};
++
++export const useTodos = (matterId: string | undefined, page: number, pageSize = 10) =>
++  useQuery({
++    queryKey: todoKeys.list(matterId ?? '', page, pageSize),
++    queryFn: () => fetchTodos({ matterId: matterId!, page, pageSize }),
++    enabled: matterId !== undefined,
++  });
++
++export function useCreateTodo() {
++  const queryClient = useQueryClient();
++  return useMutation({
++    mutationFn: (input: CreateTodoInput) => postTodo(input),
++    onSuccess: () => queryClient.invalidateQueries({ queryKey: todoKeys.all }),
++  });
++}
++
++export function useUpdateTodo() {
++  const queryClient = useQueryClient();
++  return useMutation({
++    mutationFn: (args: { id: string; input: UpdateTodoInput }) => patchTodo(args.id, args.input),
++    onSuccess: () => queryClient.invalidateQueries({ queryKey: todoKeys.all }),
++  });
++}
+diff --git a/apps/web/src/mocks/handlers.ts b/apps/web/src/mocks/handlers.ts
+index 9fbadd6..1c24ff2 100644
+--- a/apps/web/src/mocks/handlers.ts
++++ b/apps/web/src/mocks/handlers.ts
+@@ -8,6 +8,7 @@ import type {
+   Matter,
+   Note,
+   TimeEntry,
++  Todo,
+ } from '@base/contracts';
+ 
+ const matters: Matter[] = Array.from({ length: 12 }, (_, i) => ({
+@@ -323,6 +324,51 @@ export const contactsHandlers = [
+   }),
+ ];
+ 
++const todos: Todo[] = Array.from({ length: 12 }, (_, i) => ({
++  id: `00000000-0000-4000-8000-0000000008${String(i + 10)}`,
++  matterId: matters[0]!.id,
++  title: `To-do ${i + 1}`,
++  done: false,
++  assigneeId: null,
++  createdAt: '2026-01-01T00:00:00.000Z',
++  updatedAt: '2026-01-01T00:00:00.000Z',
++}));
++
++export const todosHandlers = [
++  http.get('/api/todos', ({ request }) => {
++    const url = new URL(request.url);
++    const matterId = url.searchParams.get('matterId');
++    const page = Number(url.searchParams.get('page') ?? 1);
++    const pageSize = Number(url.searchParams.get('pageSize') ?? 10);
++    const own = todos.filter((t) => t.matterId === matterId);
++    return HttpResponse.json({
++      items: own.slice((page - 1) * pageSize, page * pageSize),
++      page,
++      pageSize,
++      total: own.length,
++    });
++  }),
++  http.post('/api/todos', async ({ request }) => {
++    const input = (await request.json()) as Pick<Todo, 'matterId' | 'title'>;
++    const todo: Todo = {
++      id: crypto.randomUUID(),
++      ...input,
++      done: false,
++      assigneeId: null,
++      createdAt: new Date().toISOString(),
++      updatedAt: new Date().toISOString(),
++    };
++    todos.unshift(todo);
++    return HttpResponse.json(todo, { status: 201 });
++  }),
++  http.patch('/api/todos/:id', async ({ params, request }) => {
++    const todo = todos.find((t) => t.id === params.id);
++    if (!todo) return HttpResponse.json({ error: { code: 'not_found' } }, { status: 404 });
++    Object.assign(todo, (await request.json()) as Partial<Todo>);
++    return HttpResponse.json(todo);
++  }),
++];
++
+ export const handlers = [
+   ...mattersHandlers,
+   ...clientsHandlers,
+@@ -332,4 +378,5 @@ export const handlers = [
+   ...invoicesHandlers,
+   ...notesHandlers,
+   ...contactsHandlers,
++  ...todosHandlers,
+ ];
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 590b6ed..d2a47c1 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -9,3 +9,4 @@ export * from './invoices';
+ export * from './notes';
+ export * from './dashboard';
+ export * from './contacts';
++export * from './todos';
+diff --git a/packages/contracts/src/todos.ts b/packages/contracts/src/todos.ts
+new file mode 100644
+index 0000000..7fcc83f
+--- /dev/null
++++ b/packages/contracts/src/todos.ts
+@@ -0,0 +1,42 @@
++import { z } from 'zod';
++import { PaginationQuerySchema, paginated } from './common';
++
++export const TodoSchema = z.object({
++  id: z.uuid(),
++  matterId: z.uuid(),
++  title: z.string(),
++  done: z.boolean(),
++  assigneeId: z.uuid().nullable(),
++  createdAt: z.string(),
++  updatedAt: z.string(),
++});
++export type Todo = z.infer<typeof TodoSchema>;
++
++const Title = z.string().trim().min(1).max(200);
++
++export const CreateTodoInput = z.object({
++  matterId: z.uuid(),
++  title: Title,
++  done: z.boolean().optional(),
++  assigneeId: z.uuid().nullish(),
++});
++export type CreateTodoInput = z.infer<typeof CreateTodoInput>;
++
++export const UpdateTodoInput = z
++  .object({ title: Title, done: z.boolean(), assigneeId: z.uuid().nullable() })
++  .partial()
++  .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
++export type UpdateTodoInput = z.infer<typeof UpdateTodoInput>;
++
++export const TodoListQuery = PaginationQuerySchema.extend({
++  matterId: z.uuid(),
++  done: z
++    .enum(['true', 'false'])
++    .transform((value) => value === 'true')
++    .optional(),
++});
++export type TodoListQuery = z.infer<typeof TodoListQuery>;
++
++export const TodoPageSchema = paginated(TodoSchema);
++
++export const TodoIdParam = z.object({ id: z.uuid() });

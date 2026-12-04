@@ -1,0 +1,29 @@
+diff --git a/apps/api/src/modules/matters/matters.routes.test.ts b/apps/api/src/modules/matters/matters.routes.test.ts
+index 856fb4f..987d1d0 100644
+--- a/apps/api/src/modules/matters/matters.routes.test.ts
++++ b/apps/api/src/modules/matters/matters.routes.test.ts
+@@ -84,6 +84,11 @@ describe('matters routes', () => {
+     expect(res.body.items).toHaveLength(1);
+   });
+ 
++  it('defaults the page size to 25 when none is given', async () => {
++    const res = await request(app).get('/api/matters').set(admin);
++    expect(res.body).toMatchObject({ page: 1, pageSize: 25 });
++  });
++
+   it('rejects invalid input with the error envelope', async () => {
+     const res = await request(app).post('/api/matters').set(admin).send({ title: '' });
+     expect(res.status).toBe(400);
+diff --git a/packages/contracts/src/common.ts b/packages/contracts/src/common.ts
+index 6c58657..56ece01 100644
+--- a/packages/contracts/src/common.ts
++++ b/packages/contracts/src/common.ts
+@@ -2,7 +2,7 @@ import { z } from 'zod';
+ 
+ export const PaginationQuerySchema = z.object({
+   page: z.coerce.number().int().min(1).default(1),
+-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
++  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+ });
+ 
+ export const paginated = <T extends z.ZodType>(item: T) =>

@@ -1,0 +1,284 @@
+diff --git a/apps/api/src/http/csv.test.ts b/apps/api/src/http/csv.test.ts
+new file mode 100644
+index 0000000..670eaba
+--- /dev/null
++++ b/apps/api/src/http/csv.test.ts
+@@ -0,0 +1,22 @@
++import { describe, expect, it } from 'vitest';
++import { parseCsv } from './csv';
++
++describe('parseCsv', () => {
++  it('splits rows and cells with LF and CRLF, dropping blank rows and a BOM', () => {
++    expect(parseCsv('﻿a,b\r\n\r\n1,2\n3,4\n')).toEqual([
++      { line: 1, cells: ['a', 'b'] },
++      { line: 3, cells: ['1', '2'] },
++      { line: 4, cells: ['3', '4'] },
++    ]);
++  });
++
++  it('reads quoted cells with commas, doubled quotes and newlines', () => {
++    const rows = parseCsv('name,note\n"Doe, Jane","said ""hi""\nthere"\nnext,x');
++    expect(rows[1]).toEqual({ line: 2, cells: ['Doe, Jane', 'said "hi"\nthere'] });
++    expect(rows[2]).toEqual({ line: 4, cells: ['next', 'x'] });
++  });
++
++  it('keeps empty cells and a last row without a trailing newline', () => {
++    expect(parseCsv('a,,c')).toEqual([{ line: 1, cells: ['a', '', 'c'] }]);
++  });
++});
+diff --git a/apps/api/src/http/csv.ts b/apps/api/src/http/csv.ts
+new file mode 100644
+index 0000000..7b8592f
+--- /dev/null
++++ b/apps/api/src/http/csv.ts
+@@ -0,0 +1,47 @@
++// Parses RFC 4180 CSV: quoted cells, doubled quotes, newlines inside quotes, LF or CRLF rows.
++// Blank rows are dropped. Each row keeps the 1-based line number where it starts.
++export type CsvRow = { line: number; cells: string[] };
++
++export function parseCsv(text: string): CsvRow[] {
++  const rows: CsvRow[] = [];
++  let cells: string[] = [];
++  let cell = '';
++  let quoted = false;
++  let line = 1;
++  let startLine = 1;
++  const endRow = () => {
++    cells.push(cell);
++    if (cells.length > 1 || cells[0] !== '') rows.push({ line: startLine, cells });
++    cells = [];
++    cell = '';
++  };
++  const input = text.startsWith('﻿') ? text.slice(1) : text;
++  for (let i = 0; i < input.length; i++) {
++    const char = input[i]!;
++    if (quoted) {
++      if (char === '"' && input[i + 1] === '"') {
++        cell += '"';
++        i++;
++      } else if (char === '"') {
++        quoted = false;
++      } else {
++        if (char === '\n') line++;
++        cell += char;
++      }
++    } else if (char === '"') {
++      quoted = true;
++    } else if (char === ',') {
++      cells.push(cell);
++      cell = '';
++    } else if (char === '\n' || char === '\r') {
++      if (char === '\r' && input[i + 1] === '\n') i++;
++      endRow();
++      line++;
++      startLine = line;
++    } else {
++      cell += char;
++    }
++  }
++  if (cell !== '' || cells.length > 0) endRow();
++  return rows;
++}
+diff --git a/apps/api/src/modules/clients/clients.routes.test.ts b/apps/api/src/modules/clients/clients.routes.test.ts
+index eaba198..fde14dc 100644
+--- a/apps/api/src/modules/clients/clients.routes.test.ts
++++ b/apps/api/src/modules/clients/clients.routes.test.ts
+@@ -59,6 +59,28 @@ describe('clients routes', () => {
+     expect(res.body.items).toHaveLength(1);
+   });
+ 
++  it('imports clients from CSV text and reports the rejected rows', async () => {
++    const csv = 'name,email,phone\nAlice,a@x.test,555-0100\nBob,nope,\n';
++    const res = await request(app).post('/api/clients/import').set(admin).send({ csv });
++    expect(res.status).toBe(200);
++    expect(res.body).toEqual({ created: 1, rejected: [{ row: 3, reason: 'Invalid email' }] });
++    const list = await request(app).get('/api/clients').set(admin);
++    expect(list.body.items[0]).toMatchObject({ name: 'Alice', email: 'a@x.test', phone: '555-0100' });
++    expect(await db('audit_log').where({ entity: 'client' }).count({ count: '*' }).first()).toMatchObject({
++      count: '1',
++    });
++  });
++
++  it('protects the import and validates its body', async () => {
++    const send = { csv: 'name,email\nA,a@x.test' };
++    expect((await request(app).post('/api/clients/import').send(send)).status).toBe(401);
++    expect((await request(app).post('/api/clients/import').set(viewer).send(send)).status).toBe(403);
++    const noHeader = await request(app).post('/api/clients/import').set(admin).send({ csv: 'a,b\n1,2' });
++    expect(noHeader.status).toBe(400);
++    expect(noHeader.body.error.code).toBe('validation_error');
++    expect((await request(app).post('/api/clients/import').set(admin).send({})).status).toBe(400);
++  });
++
+   it('rejects invalid input with the error envelope', async () => {
+     const res = await request(app).post('/api/clients').set(admin).send({ name: 'X', email: 'nope' });
+     expect(res.status).toBe(400);
+diff --git a/apps/api/src/modules/clients/clients.routes.ts b/apps/api/src/modules/clients/clients.routes.ts
+index 99d03bc..9edbb01 100644
+--- a/apps/api/src/modules/clients/clients.routes.ts
++++ b/apps/api/src/modules/clients/clients.routes.ts
+@@ -1,4 +1,10 @@
+-import { ClientIdParam, ClientListQuery, CreateClientInput, UpdateClientInput } from '@base/contracts';
++import {
++  ClientIdParam,
++  ClientListQuery,
++  CreateClientInput,
++  ImportClientsInput,
++  UpdateClientInput,
++} from '@base/contracts';
+ import { Router } from 'express';
+ import { requireAccess } from '../../auth/require-access';
+ import { requireAuth } from '../../auth/require-auth';
+@@ -26,6 +32,11 @@ clientsRouter.post('/', requireAuth, requireAccess('clients:create'), async (req
+   res.status(201).json(await service.createClient(actor(req), input));
+ });
+ 
++clientsRouter.post('/import', requireAuth, requireAccess('clients:create'), async (req, res) => {
++  const input = ImportClientsInput.parse(req.body);
++  res.json(await service.importClients(actor(req), input));
++});
++
+ clientsRouter.patch('/:id', requireAuth, requireAccess('clients:update'), async (req, res) => {
+   const input = UpdateClientInput.parse(req.body);
+   res.json(await service.updateClient(actor(req), ClientIdParam.parse(req.params).id, input));
+diff --git a/apps/api/src/modules/clients/clients.service.test.ts b/apps/api/src/modules/clients/clients.service.test.ts
+index 419b755..b6e317c 100644
+--- a/apps/api/src/modules/clients/clients.service.test.ts
++++ b/apps/api/src/modules/clients/clients.service.test.ts
+@@ -52,6 +52,46 @@ describe('clients service', () => {
+     expect(result.items).toHaveLength(1);
+   });
+ 
++  it('imports the valid CSV rows and reports the rejected ones with their line numbers', async () => {
++    const csv = [
++      'email,name,phone',
++      'a@x.test,Alice,555-0100',
++      'not-an-email,Bob,',
++      '"c@x.test","Carol, Jr.",',
++      ',Dana,',
++      'e@x.test,Eve',
++      '',
++    ].join('\n');
++    const result = await service.importClients(actor, { csv });
++    expect(result).toEqual({
++      created: 2,
++      rejected: [
++        { row: 3, reason: 'Invalid email' },
++        { row: 5, reason: 'Invalid email' },
++        { row: 6, reason: 'Wrong number of columns' },
++      ],
++    });
++    const stored = await service.listClients(actor.tenantId, { page: 1, pageSize: 10 });
++    expect(stored.items.map((c) => c.name).sort()).toEqual(['Alice', 'Carol, Jr.']);
++    expect(await db('audit_log').where({ action: 'create', entity: 'client' })).toHaveLength(2);
++  });
++
++  it('rejects a CSV without the required header or with too many rows, writing nothing', async () => {
++    await expect(service.importClients(actor, { csv: 'name,phone\nA,1' })).rejects.toThrow(
++      'CSV header must include name and email',
++    );
++    const many = ['name,email', ...Array.from({ length: 1001 }, (_, i) => `N${i},n${i}@x.test`)].join('\n');
++    await expect(service.importClients(actor, { csv: many })).rejects.toThrow('more than 1000 rows');
++    expect(await db('clients')).toHaveLength(0);
++  });
++
++  it('rolls back the whole import when an audit write fails', async () => {
++    await expect(
++      service.importClients({ ...actor, actorId: randomUUID() }, { csv: 'name,email\nA,a@x.test' }),
++    ).rejects.toThrow();
++    expect(await db('clients')).toHaveLength(0);
++  });
++
+   it('reports not found for unknown ids', async () => {
+     await expect(service.updateClient(actor, randomUUID(), { name: 'Z' })).rejects.toMatchObject({
+       status: 404,
+diff --git a/apps/api/src/modules/clients/clients.service.ts b/apps/api/src/modules/clients/clients.service.ts
+index 01bbd21..b749608 100644
+--- a/apps/api/src/modules/clients/clients.service.ts
++++ b/apps/api/src/modules/clients/clients.service.ts
+@@ -1,7 +1,15 @@
+-import type { ClientListQuery, CreateClientInput, UpdateClientInput } from '@base/contracts';
++import {
++  CreateClientInput as CreateClientSchema,
++  type ClientListQuery,
++  type CreateClientInput,
++  type ImportClientsInput,
++  type ImportClientsResult,
++  type UpdateClientInput,
++} from '@base/contracts';
+ import { recordAudit } from '../../audit/audit-log';
+ import { db } from '../../db/knex';
+-import { notFound } from '../../http/errors';
++import { parseCsv } from '../../http/csv';
++import { AppError, notFound } from '../../http/errors';
+ import { parsePagination, toPage } from '../../http/pagination';
+ import { logger } from '../../logging/logger';
+ import * as partiesRepository from '../parties/parties.repository';
+@@ -37,6 +45,48 @@ export function createClient(actor: Actor, input: CreateClientInput) {
+   });
+ }
+ 
++const MAX_IMPORT_ROWS = 1000;
++
++export async function importClients(actor: Actor, input: ImportClientsInput) {
++  const [header, ...dataRows] = parseCsv(input.csv);
++  const columns = header?.cells.map((cell) => cell.trim()) ?? [];
++  const nameAt = columns.indexOf('name');
++  const emailAt = columns.indexOf('email');
++  const phoneAt = columns.indexOf('phone');
++  if (nameAt < 0 || emailAt < 0) {
++    throw new AppError(400, 'validation_error', 'CSV header must include name and email');
++  }
++  if (dataRows.length > MAX_IMPORT_ROWS) {
++    throw new AppError(400, 'validation_error', `CSV has more than ${MAX_IMPORT_ROWS} rows`);
++  }
++
++  const valid: CreateClientInput[] = [];
++  const rejected: ImportClientsResult['rejected'] = [];
++  for (const { line, cells } of dataRows) {
++    if (cells.length !== columns.length) {
++      rejected.push({ row: line, reason: 'Wrong number of columns' });
++      continue;
++    }
++    const phone = phoneAt >= 0 ? cells[phoneAt]!.trim() : '';
++    const parsed = CreateClientSchema.safeParse({
++      name: cells[nameAt],
++      email: cells[emailAt]!.trim(),
++      phone: phone === '' ? null : phone,
++    });
++    if (parsed.success) valid.push(parsed.data);
++    else rejected.push({ row: line, reason: `Invalid ${String(parsed.error.issues[0]?.path[0])}` });
++  }
++
++  return db.transaction(async (trx): Promise<ImportClientsResult> => {
++    for (const row of valid) {
++      const client = await repository.insert(trx, actor.tenantId, row);
++      await recordAudit(trx, { ...actor, action: 'create', entity: 'client', entityId: client.id });
++    }
++    logger.info('clients_imported', { created: valid.length, rejected: rejected.length });
++    return { created: valid.length, rejected };
++  });
++}
++
+ export function updateClient(actor: Actor, id: string, input: UpdateClientInput) {
+   return db.transaction(async (trx) => {
+     const client = await repository.update(trx, actor.tenantId, id, input);
+diff --git a/packages/contracts/src/clients.ts b/packages/contracts/src/clients.ts
+index adee3a9..462cf1e 100644
+--- a/packages/contracts/src/clients.ts
++++ b/packages/contracts/src/clients.ts
+@@ -28,6 +28,15 @@ export const UpdateClientInput = z
+   .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
+ export type UpdateClientInput = z.infer<typeof UpdateClientInput>;
+ 
++export const ImportClientsInput = z.object({ csv: z.string().min(1).max(1_000_000) });
++export type ImportClientsInput = z.infer<typeof ImportClientsInput>;
++
++export const ImportClientsResultSchema = z.object({
++  created: z.number().int(),
++  rejected: z.array(z.object({ row: z.number().int(), reason: z.string() })),
++});
++export type ImportClientsResult = z.infer<typeof ImportClientsResultSchema>;
++
+ export const ClientListQuery = PaginationQuerySchema;
+ export type ClientListQuery = z.infer<typeof ClientListQuery>;
+ 
