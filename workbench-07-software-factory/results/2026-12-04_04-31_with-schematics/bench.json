@@ -1,0 +1,109 @@
+{
+  "date": "2026-12-04T04:31:36.286674Z",
+  "arm": "with-schematics",
+  "task": "T01 (slice)",
+  "run": {
+    "sweep_id": "wb07-if-D-seq2",
+    "protocol_version": "harness/bin/run-sequence.sh D \u00b7 task harness/tasks/T01-clients.md",
+    "attempt": 1,
+    "context": {
+      "host_os": "macOS (Darwin 27.2.0) \u00b7 Apple Silicon",
+      "harness": "one headless agent per task: claude -p --bare --dangerously-skip-permissions, one container per sequence, sequences sequential",
+      "container": "pb-wb07 image (claude-runner, Claude Code 2.1.308, PostgreSQL 15) \u00b7 pbuilder CLI v0.36.0 \u00b7 @pbuilder/sdk 0.27.0"
+    }
+  },
+  "agent": {
+    "model": "claude-sonnet-5-5",
+    "exit_code": 0,
+    "wall_seconds": 52,
+    "api_seconds": 23,
+    "num_turns": 10,
+    "tokens": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 25780,
+      "cache_read_input_tokens": 126260,
+      "output_tokens": 2714
+    },
+    "cost_usd": 0.104256,
+    "session_id": "16ecb412-64bb-4e50-9b3b-ace549881d20"
+  },
+  "definition_of_done": {
+    "first_attempt_pass": true,
+    "gates": [
+      {
+        "gate": "typecheck",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "lint",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "test",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "hidden tests",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "no regressions",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "builder validate",
+        "pass": true,
+        "seconds": null
+      }
+    ]
+  },
+  "drift": {
+    "violations_introduced": {
+      "V1": 0,
+      "V2": 0,
+      "V3": 0,
+      "V4": 0,
+      "V5": 0,
+      "V6": 0,
+      "V7": 0,
+      "V8": 0,
+      "H1": 0,
+      "H2": 0,
+      "H3": 0,
+      "H4": 0
+    },
+    "legacy_remaining": {
+      "V1": 5,
+      "V2": 0,
+      "V3": 3,
+      "V4": 3,
+      "V5": 0,
+      "V6": 4,
+      "V7": 3,
+      "V8": 3,
+      "H1": 2,
+      "H2": 1,
+      "H3": 1,
+      "H4": 1
+    },
+    "repairs": 0,
+    "escalated": false,
+    "builder_use": {
+      "shell": {
+        "execute": 1,
+        "validate": 1
+      },
+      "mcp": {},
+      "skill_reads": 2
+    }
+  },
+  "output": {
+    "files_created": 12,
+    "loc_delta": 628
+  }
+}

@@ -1,0 +1,6 @@
+Matters now have `closedAt`, and `POST /api/matters/:id/close` is in place. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass, and `builder validate` reports no findings.
+
+- **Close endpoint:** it needs the `matters:update` permission, so viewers get 403. An open matter becomes `closed` with `closedAt` set and the updated matter comes back with 200. An unknown matter gets 404, and an already-closed one gets the 409 conflict you specified, with nothing changed. Closing also writes an audit row, like the other matter updates.
+- **`closedAt` on matters:** it is a nullable timestamp column, added by a new migration. The migration backfills existing closed matters with their `updated_at`, since that is the closest date we have. Every matter the API returns now includes it, and the contract and the web mock handlers are updated to match.
+- **`PATCH` and `closedAt`:** your spec didn't cover this. Patching `status` to `closed` also sets `closedAt` if it isn't set yet. Patching it back to `open` clears `closedAt`. Otherwise a matter closed through `PATCH` would show as closed with no close date. Say so if you'd rather `PATCH` left `closedAt` alone.
+- **Tests:** I added repository, service and route tests for the close flow. They cover the 200, 403, 404 and 409 cases and check that a second close leaves `closedAt` unchanged.

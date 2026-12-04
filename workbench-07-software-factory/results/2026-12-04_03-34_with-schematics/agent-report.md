@@ -1,0 +1,7 @@
+`POST /api/matters/:id/close` now exists, and every matter the API returns has `closedAt`. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass; I did not run `builder validate`.
+
+- **Close endpoint:** it needs the same permission as editing, so viewers get 403. It answers 404 for an unknown matter. A second close answers 409 with `{ "error": { "code": "conflict", "message": "Matter is already closed" } }` and leaves the matter unchanged. Closing is also written to the audit log as an update.
+- **`closedAt`:** it is a timestamp, or `null` while the matter is open. A new migration adds the `closed_at` column. It also sets `closed_at` to `updated_at` for matters that are already closed, which is the nearest estimate of when they closed.
+- **`PATCH /api/matters/:id`:** I left it as it was, so a status change through PATCH does not touch `closedAt`. That means a matter closed through PATCH shows `status: "closed"` with `closedAt: null`. It can then still be closed again through the new endpoint. I stopped short of syncing `closedAt` in PATCH because you asked for it to keep working as today. Say if you want PATCH to set and clear `closedAt` as well.
+- **Tests:** I added repository, service and route tests for closing: the 200, 409, 404 and 403 cases, and that a repeat close leaves `closedAt` unchanged.
+- **Web app:** I only added `closedAt: null` to the matter mocks in `apps/web/src/mocks/handlers.ts` so it still typechecks.

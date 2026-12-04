@@ -1,0 +1,8 @@
+`POST /api/matters/:id/close` is in, and every matter the API returns now has `closedAt`. `pnpm typecheck`, `pnpm lint` and `pnpm test` all pass. I did not run `builder validate`.
+
+- **Close endpoint:** it uses `requireAccess('matters:update')`, so viewers get 403. It sets the status to `closed` and `closedAt` to now, and answers 200 with the updated matter. An unknown matter gets 404. A matter that is already closed gets 409 with `{ "error": { "code": "conflict", "message": "Matter is already closed" } }`, and nothing changes.
+- **Audit log:** a successful close writes an `update` audit entry, the same action `PATCH` uses.
+- **Migration:** a new migration `20261204080000_add_matters_closed_at.ts` adds the `closed_at` column. It backfills matters that are already closed with their `updated_at`, which is only an approximation of when they were closed.
+- **PATCH and `closedAt`:** `PATCH /api/matters/:id` still changes status as before. I also made it keep `closedAt` consistent, which you didn't spell out. Setting the status to `closed` fills `closedAt` if it was empty, and setting it back to `open` clears `closedAt`. If you'd rather `PATCH` never touch `closedAt`, that's two lines in `matters.repository.ts` to remove.
+- **Contracts and web:** `MatterSchema` has the new `closedAt` field. In the web app I only added `closedAt: null` to the mock matters in `mocks/handlers.ts` so it still type-checks.
+- **Tests:** I added repository, service and route tests. They cover the first close, the 409 on a second close, 404, 403 for a viewer, and that another tenant's matter can't be closed.

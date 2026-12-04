@@ -1,0 +1,8 @@
+`PATCH /api/parties/:id` is in. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass, and `builder validate` reports no findings.
+
+- **Contract:** the new `packages/contracts/src/parties.ts` holds the party schemas and the update schema, and `index.ts` exports it. The update schema takes `name`, `role`, `email` and `phone` with the same rules as adding a party, and `phone: null` clears it. It needs at least one field and rejects any other key, so `matterId` in the body gives a 400 and the matter can't change.
+- **Layers:** I added `parties.repository.ts` and `parties.service.ts`. The route uses `requireAuth` and `requireAccess('parties:update')`, so members and admins can edit and viewers get 403. An unknown party, or one from another firm, returns 404 with `Party not found`. Each edit also writes an audit row, as the matters module does.
+- **Migration:** the `parties` table had no `deleted_at` column, which the tenant-scoping helper (`scoped()`) needs. I added `20261204100000_add_deleted_at_to_parties.ts` to add it. Existing rows are unaffected, and delete still removes the row outright.
+- **Tests:** I added repository and service tests, and PATCH cases in `parties.routes.test.ts`. They cover updating fields, clearing the phone, invalid bodies, 404s for unknown and other-firm parties, and member and viewer access.
+
+I left the existing party list, create and delete routes as they were. They still query the database directly from the route file and have no `requireAccess`. I only added the PATCH route in the proper shape, so those routes don't yet follow the repo's layering and access rules.
