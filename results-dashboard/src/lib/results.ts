@@ -103,6 +103,16 @@ export interface WorkbenchMeta {
   /** Written by Daniel only; the dashboard never generates them. */
   takes?: { date: string; text: string }[]
   experiments?: Experiment[]
+  /** Plain-language frame of an observational workbench, shown above its verdicts. */
+  study?: {
+    question: string
+    why: string
+    setup: string
+    agent: string
+    checker: string
+    /** Scenario name → the behavior it expects, in plain words. */
+    scenarios: Record<string, string>
+  }
 }
 
 /** Optional per-workbench description, declared in `<workbench>/workbench.json`. */

@@ -66,6 +66,10 @@ describe('scenarioVerdicts', () => {
       session('c-2', verdict('c', false, { S: false })),
     ])
     expect(row).toMatchObject({ passed: 1, counted: 1, holds: false })
+    expect(row.sessions).toEqual([
+      { session: 'c-1', passed: true, counted: true },
+      { session: 'c-2', passed: false, counted: false },
+    ])
   })
 
   it('leaves out the task done check and lists holding scenarios first', () => {

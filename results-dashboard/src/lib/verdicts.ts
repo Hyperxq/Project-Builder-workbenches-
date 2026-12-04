@@ -30,7 +30,14 @@ export interface ScenarioVerdict {
   passed: number
   counted: number
   holds: boolean
+  sessions: { session: string; passed: boolean; counted: boolean }[]
   failures: { session: string; details: string[] }[]
+}
+
+/** Plain-language reading of one run, written by the experimenter in `results/<date>/findings.json`. */
+export interface Findings {
+  summary: string
+  observed: Record<string, string>
 }
 
 const TASK_DONE = 'task done (not a rule)'
@@ -66,6 +73,19 @@ export function latestSessions(sessions: Session[]): Session[] {
   return sessions.filter((session) => session.date === date)
 }
 
+/** Findings keyed by `<workbench>/<date>`. */
+export function loadFindings(): Map<string, Findings> {
+  const modules = import.meta.glob<{ default: Findings }>('../../../workbench-*/results/*/findings.json', {
+    eager: true,
+  })
+  return new Map(
+    Object.entries(modules).map(([path, mod]) => {
+      const parts = path.split('/')
+      return [`${parts.at(-4)}/${parts.at(-2)}`, mod.default]
+    }),
+  )
+}
+
 /**
  * A session counts only when its task is done. A scenario holds when it passes
  * in every counted session and at least two sessions counted.
@@ -81,8 +101,10 @@ export function scenarioVerdicts(sessions: Session[]): ScenarioVerdict[] {
         passed: 0,
         counted: 0,
         holds: false,
+        sessions: [],
         failures: [],
       }
+      row.sessions.push({ session: session.session, passed: result.passed, counted: session.taskDone })
       if (!row.cases.includes(session.case)) row.cases.push(session.case)
       if (session.taskDone) {
         row.counted += 1

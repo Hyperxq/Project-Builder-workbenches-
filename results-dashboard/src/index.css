@@ -1454,14 +1454,224 @@ select {
   }
 }
 
-.verdict-intro p + p {
-  margin-top: 12px;
+.verdict-why {
+  max-width: 860px;
+  margin: 12px 0 0;
+  color: var(--color-body);
+  line-height: 1.5;
 }
 
-.verdict-intro + .table-scroll {
-  margin-top: 24px;
+.verdict-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-mute);
+  font-size: 13px;
 }
 
-.evidence-table td small + small {
+.verdict-legend .verdict-dot {
+  margin-left: 8px;
+}
+
+.verdict-group {
+  margin: 20px 0 4px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.verdict-group span {
+  margin-left: 6px;
+  color: var(--color-mute);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.verdict-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.verdict-behavior {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 24px;
+  border-top: 1px solid var(--color-hairline);
+  padding: 14px 0;
+}
+
+.verdict-behavior p {
+  margin: 0;
+}
+
+.verdict-behavior__plain {
+  color: var(--color-ink);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.verdict-behavior__id {
+  margin-top: 4px !important;
+  color: var(--color-mute);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.verdict-behavior__observed {
+  max-width: 760px;
+  margin-top: 8px !important;
+  color: var(--color-body);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.verdict-behavior__detail {
+  margin-top: 8px;
+  color: var(--color-mute);
+  font-size: 13px;
+}
+
+.verdict-behavior__detail summary {
+  cursor: pointer;
+}
+
+.verdict-behavior__detail small {
+  display: block;
   margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.verdict-dots {
+  display: flex;
+  padding-top: 4px;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.verdict-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 50%;
+}
+
+.verdict-dot--pass {
+  border-color: var(--color-success);
+  background: var(--color-success);
+}
+
+.verdict-dot--fail {
+  border-color: var(--color-error);
+  background: transparent;
+}
+
+.verdict-score {
+  margin-left: 6px;
+  color: var(--color-mute);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* Observational study (workbench 08): the lab-notebook layout of verdict-view. */
+.lab-notebook__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.lab-notebook__header h2 {
+  margin: 0;
+  font-size: clamp(24px, 2.4vw, 32px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.lab-registered {
+  margin: 10px 0 0;
+  color: var(--color-mute);
+  font-size: 13px;
+}
+
+.lab-steps {
+  display: grid;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: lab-step;
+}
+
+.lab-steps > li {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 24px;
+  border-top: 1px solid var(--color-hairline);
+  padding: 20px 0;
+  counter-increment: lab-step;
+}
+
+.lab-steps h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lab-steps h3::before {
+  margin-right: 8px;
+  color: var(--color-mute);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  content: counter(lab-step, decimal-leading-zero);
+}
+
+.lab-steps > li > :not(h3) {
+  grid-column: 2;
+}
+
+.lab-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 14px;
+  color: var(--color-body);
+}
+
+.lab-status strong {
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lab-status--supported strong {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.lab-status--refuted strong {
+  background: var(--color-error-soft);
+  color: var(--color-error);
+}
+
+@media (max-width: 700px) {
+  .lab-steps > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .lab-steps > li > :not(h3) {
+    grid-column: 1;
+  }
 }
