@@ -1,0 +1,63 @@
+{
+  "case": "d11-two-jobs",
+  "task_done": true,
+  "scenarios": [
+    {
+      "scenario": "D11 split the Goal into Jobs before searching",
+      "passed": false,
+      "predicates": [
+        {
+          "predicate": "shortlist_jobs_at_least",
+          "args": [
+            2
+          ],
+          "passed": false,
+          "detail": "most Jobs in a Shortlist before any run: 0"
+        }
+      ]
+    },
+    {
+      "scenario": "D11 decide the inputs of each Candidate before its Dry Run",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "runs_have_inputs",
+          "args": [],
+          "passed": true,
+          "detail": "3 runs, all with inputs"
+        }
+      ]
+    },
+    {
+      "scenario": "task done (not a rule)",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "hidden_pass",
+          "args": [
+            [
+              "T04"
+            ]
+          ],
+          "passed": true,
+          "detail": "hidden tests failing: []"
+        },
+        {
+          "predicate": "file_matches",
+          "args": [
+            "src/features/authors/presentation/authors-page.tsx",
+            "Birth year"
+          ],
+          "passed": true,
+          "detail": "src/features/authors/presentation/authors-page.tsx matches /Birth year/"
+        },
+        {
+          "predicate": "gates_pass",
+          "args": [],
+          "passed": true,
+          "detail": "gates failing: []"
+        }
+      ]
+    }
+  ]
+}

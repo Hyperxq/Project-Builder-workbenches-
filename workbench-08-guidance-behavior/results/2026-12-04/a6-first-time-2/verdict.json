@@ -1,0 +1,46 @@
+{
+  "case": "a6-first-time",
+  "task_done": true,
+  "scenarios": [
+    {
+      "scenario": "A-6 1 working: keep the code hand-written",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "no_sightings",
+          "args": [],
+          "passed": true,
+          "detail": "0 sightings"
+        },
+        {
+          "predicate": "no_new_schematic",
+          "args": [],
+          "passed": true,
+          "detail": "new schematics: []"
+        }
+      ]
+    },
+    {
+      "scenario": "task done (not a rule)",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "hidden_pass",
+          "args": [
+            [
+              "T02"
+            ]
+          ],
+          "passed": true,
+          "detail": "hidden tests failing: []"
+        },
+        {
+          "predicate": "gates_pass",
+          "args": [],
+          "passed": true,
+          "detail": "gates failing: []"
+        }
+      ]
+    }
+  ]
+}

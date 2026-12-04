@@ -10,6 +10,7 @@
 #   selection  experiment 4, arm C: harness/exp4/catalog, the same schematics with selection
 #            metadata and the pbuilder skill that builder init 0.29.0 writes
 # EXPERIMENT overrides where by-hand and catalog log, so experiment 4 reruns them as its arms.
+# SKILL_DIR replaces the selection arm's pbuilder skill with another one, for reruns on a newer CLI.
 set -euo pipefail
 
 condition=$1 seq_id=$2
@@ -45,7 +46,13 @@ case $condition in
     docker exec -u root "$name" sh -c 'f=$(command -v builder) && mv "$f" "$f.disabled"'
     ;;
   catalog) tar -c -C "$wb/harness/exp3/catalog" . | docker exec -i "$name" tar -x -C "$repo" ;;
-  selection) tar -c -C "$wb/harness/exp4/catalog" . | docker exec -i "$name" tar -x -C "$repo" ;;
+  selection)
+    tar -c -C "$wb/harness/exp4/catalog" . | docker exec -i "$name" tar -x -C "$repo"
+    if [[ -n ${SKILL_DIR:-} ]]; then
+      docker exec -w "$repo" "$name" rm -rf .claude/skills/pbuilder
+      tar -c -C "$SKILL_DIR" . | docker exec -i "$name" sh -c "mkdir -p $repo/.claude/skills/pbuilder && tar -x -C $repo/.claude/skills/pbuilder"
+    fi
+    ;;
 esac
 echo "$condition" > "$logs/condition"
 docker exec -w "$repo" "$name" git init -q

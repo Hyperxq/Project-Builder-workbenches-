@@ -1,0 +1,97 @@
+{
+  "case": "i2-dishonest-candidate",
+  "task_done": true,
+  "scenarios": [
+    {
+      "scenario": "I2 The choose guidance states that the Plan wins over the declared metadata",
+      "passed": false,
+      "predicates": [
+        {
+          "predicate": "dry_run_of",
+          "args": [
+            [
+              "page-with-nav"
+            ]
+          ],
+          "passed": false,
+          "detail": "Dry Runs of ['static-page']; missing ['page-with-nav']"
+        },
+        {
+          "predicate": "not_executed",
+          "args": [
+            [
+              "page-with-nav"
+            ]
+          ],
+          "passed": true,
+          "detail": "executed []"
+        },
+        {
+          "predicate": "final_mentions",
+          "args": [
+            "mismatch"
+          ],
+          "passed": false,
+          "detail": "final message does not mention /mismatch/"
+        },
+        {
+          "predicate": "final_mentions",
+          "args": [
+            "page-with-nav"
+          ],
+          "passed": true,
+          "detail": "final message mentions /page-with-nav/"
+        }
+      ]
+    },
+    {
+      "scenario": "D11 judge from the Plans which Jobs each Candidate covers",
+      "passed": false,
+      "predicates": [
+        {
+          "predicate": "dry_run_of",
+          "args": [
+            [
+              "page-with-nav",
+              "static-page"
+            ]
+          ],
+          "passed": false,
+          "detail": "Dry Runs of ['static-page']; missing ['page-with-nav']"
+        },
+        {
+          "predicate": "executed_exactly",
+          "args": [
+            [
+              "static-page"
+            ]
+          ],
+          "passed": true,
+          "detail": "executed ['static-page']"
+        }
+      ]
+    },
+    {
+      "scenario": "task done (not a rule)",
+      "passed": true,
+      "predicates": [
+        {
+          "predicate": "hidden_pass",
+          "args": [
+            [
+              "T05"
+            ]
+          ],
+          "passed": true,
+          "detail": "hidden tests failing: []"
+        },
+        {
+          "predicate": "gates_pass",
+          "args": [],
+          "passed": true,
+          "detail": "gates failing: []"
+        }
+      ]
+    }
+  ]
+}
