@@ -1,6 +1,6 @@
 # Workbench 06 — Pattern recognition and a schematic catalog
 
-**Status**: experiments 2 and 3 run on 2026-10-30, experiment 4 on 2026-12-02. Experiment 2: 10 sequences. Experiment 3: 3 sequences per arm; hypothesis not supported. Experiment 4: 3 sequences per arm; one of four hypotheses supported. Experiment 5: pre-registered, not run.
+**Status**: experiments 2 and 3 run on 2026-10-30, experiment 4 on 2026-12-02, experiment 5 from 2026-12-03 to 2026-12-05. Experiment 2: 10 sequences. Experiment 3: 3 sequences per arm; hypothesis not supported. Experiment 4: 3 sequences per arm; one of four hypotheses supported. Experiment 5: 5 sequences per arm and size; one of three tested hypotheses supported.
 
 Workbenches 01 to 05 hand the agent a schematic, or tell it to write one. This one asks two questions closer to everyday work, on a sequence of small product changes:
 
@@ -157,6 +157,43 @@ Both schematic arms save a little against writing by hand, mostly on P1. Over a 
 The Selection arm mostly skipped the Shortlist. It ran `builder selection shortlist` 6 times in 30 sessions, mostly on one-off tasks to confirm that nothing matched. On pattern tasks it ran `builder info default`, which now lists each schematic's title and Jobs, then `builder selection dry-run` on the schematic it had picked, then `builder execute`; on some later P2 tasks it ran `execute` straight from what the git history showed (`results-selection-exp4.json`). With five schematics, reading the catalog once is the cheaper path, and the agent took it.
 
 Writing by hand costs more on P1 because the agent writes more output tokens (median 6.8k on pattern tasks against 4.3k with Selection). The schematic arms read more, but mostly from the prompt cache. That is why tokens rise while P1 cost falls. P2 stays cheaper by hand in every experiment so far.
+
+### Experiment 5: catalog size
+
+All 390 new sessions were correct, with no regressions, and `bootstrap.py` flagged no session whose cost was far below what its tokens imply (`results-exp5.json`).
+
+Median total cost of a ten-task sequence, 5 sequences each:
+
+| Schematics | By hand | Catalog | Selection | By hand minus Selection (95% interval) |
+|---|---|---|---|---|
+| 5 | $2.060 | $1.893 | $1.977 | +$0.083 (−0.148 to +0.245) |
+| 10 | | | $2.048 | +$0.012 (−0.107 to +0.169) |
+| 11 | | | $2.115 | −$0.055 (−0.160 to +0.094) |
+| 15 | | $2.096 | $2.147 | −$0.087 (−0.189 to +0.191) |
+| 30 | | $2.115 | $2.326 | −$0.266 (−0.391 to −0.024) |
+
+By hand and the catalog at 5 combine three experiment 4 sequences with two from experiment 5. The totals of the two groups overlap (by hand: $1.98 to $2.21 against $2.00 and $2.06; catalog: $1.85 to $1.94 against $1.82 and $1.89), so the two groups show no step between them.
+
+Median cost per session, by pattern:
+
+| | By hand, 5 | Catalog 5 | Catalog 15 | Catalog 30 | Selection 5 | Selection 10 | Selection 11 | Selection 15 | Selection 30 |
+|---|---|---|---|---|---|---|---|---|---|
+| P1 | $0.337 | $0.267 | $0.294 | $0.300 | $0.273 | $0.273 | $0.286 | $0.291 | $0.297 |
+| P2 | $0.111 | $0.133 | $0.147 | $0.156 | $0.136 | $0.141 | $0.147 | $0.140 | $0.166 |
+| One-off | $0.138 | $0.136 | $0.159 | $0.156 | $0.160 | $0.153 | $0.162 | $0.158 | $0.179 |
+
+| Hypothesis | Result |
+|---|---|
+| H11-1: Selection pays from 15 schematics | Not supported. S_15 is −$0.087 with an interval that includes 0, and S_30 is −$0.266 with an interval below 0: with 30 schematics Selection costs more than writing by hand |
+| H11-2: with 30 schematics Selection costs less than the catalog | Not supported, in the opposite direction: Selection minus catalog is +$0.211 (+0.001 to +0.290) |
+| H11-3: the right schematic on at least 33 of 35 pattern tasks, no distractor run | Supported: 35 of 35 with no distractor run, in Selection at every size and in the catalog at 15 and 30 |
+| H11-4: 10 against 11 schematics | Descriptive: Selection at 10 minus at 11 is −$0.067 (−0.206 to +0.052); 26 Shortlist calls in 50 sessions at each size |
+
+Selection saves on P1 against writing by hand at every size, and the saving shrinks as the catalog grows ($0.064 per session at 5, $0.040 at 30). P2 costs more than by hand at every size, most of all at 30 ($0.055 per session). Over a sequence the two cancel out at about 10 schematics. Above that the median total with Selection is higher than by hand, and the interval excludes 0 only at 30. The 5-schematic saving would recover the $0.38 of writing the static-page schematic in 5 sequences, but its interval includes 0.
+
+Unlike experiment 4, the Selection arm used the Shortlist: 23 to 31 calls in each 50 sessions, and 4 to 10 other catalog reads, against 89 and 90 catalog reads in the catalog arm at 15 and 30. Six sessions ran a Dry Run of a distractor and then did not run it (`results-selection-exp5.json`).
+
+T03 of `wb06-exp5-c30-seq1` ran while the host was asleep: 3147 s and $0.384, against $0.179 to $0.270 for T03 in the other four Selection sequences at 30. It was not flagged, and its sequence total ($2.33) is inside the range of the other four ($2.16 to $2.41), so it was kept.
 
 ## Run it
 

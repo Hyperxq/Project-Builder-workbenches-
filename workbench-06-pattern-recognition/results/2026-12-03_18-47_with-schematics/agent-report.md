@@ -1,0 +1,4 @@
+The About page is live at `/about`. It shows the `About` heading with "This admin manages the authors of the catalogue." below it. The sidebar has a new `About` entry with the `Info` icon, placed after Help. `pnpm typecheck`, `pnpm lint` and `pnpm test:run` all pass, with 43 tests across 8 files. I didn't run the Playwright end-to-end tests (`pnpm test:e2e`), which AGENTS.md also lists as a final check.
+
+- **Page and sidebar:** I used the project's existing `static-page` generator, which built `src/routes/about.tsx` and added the sidebar entry. It matches the Help page from the earlier session. The route tree file was regenerated automatically when the checks ran.
+- **Test:** `src/app/about-page.test.tsx` follows the Help page test. It checks that the heading and paragraph appear on `/about`. It also checks that the sidebar link points to `/about` and opens the page when clicked.

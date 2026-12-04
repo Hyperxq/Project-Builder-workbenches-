@@ -1,0 +1,6 @@
+The Changelog page is at `/changelog`. It shows an `h1` reading "Changelog" with "Version 1.4.0 adds author profiles." below it. The sidebar has a new last entry, `Changelog`, with the `History` icon, linking to the page. `pnpm typecheck`, `pnpm lint` and `pnpm test:run` all pass (8 test files, 52 tests). I didn't run the e2e tests (`pnpm test:e2e`), which AGENTS.md also lists as a gate, and I didn't add an e2e spec for the page.
+
+- **Page and sidebar entry:** I generated these with the project's `static-page` schematic, which makes the same page layout and sidebar line as the earlier About and Help pages. The page is in `src/routes/changelog.tsx`, and the sidebar change is one new line in the nav list in `src/app/shell/app-sidebar.tsx`.
+- **Test:** `src/routes/-changelog.test.tsx` follows the About page's test. It checks that the heading and paragraph render, and that the sidebar link points to `/changelog` and opens the page when clicked.
+
+The "1.4.0" in the paragraph is written into the page as fixed text. That's deliberate: unlike the version in the sidebar footer, which reads from `package.json`, this is a changelog entry about a specific release, so it shouldn't change when the app's version does.

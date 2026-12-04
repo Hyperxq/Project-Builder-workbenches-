@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-04T12:45:49.664534Z",
+  "arm": "with-schematics",
+  "task": "T09 (P1)",
+  "run": {
+    "sweep_id": "wb06-exp5-b5-seq5",
+    "protocol_version": "harness/bin/run-sequence.sh catalog (catalog size 5) \u00b7 task harness/tasks/T09-pen-name.md",
+    "attempt": 1,
+    "context": {
+      "host_os": "macOS (Darwin 27.2.0) \u00b7 Apple Silicon",
+      "harness": "one headless agent per task: claude -p --bare --dangerously-skip-permissions, one container per sequence, sequences sequential",
+      "container": "pb-wb06-exp5 image (claude-runner, Claude Code 2.1.308) \u00b7 pbuilder CLI 0.30.0 \u00b7 @pbuilder/sdk 0.27.0"
+    }
+  },
+  "agent": {
+    "model": "claude-opus-5-5",
+    "exit_code": 0,
+    "wall_seconds": 51,
+    "api_seconds": 40,
+    "num_turns": 13,
+    "tokens": {
+      "input_tokens": 24,
+      "cache_creation_input_tokens": 22761,
+      "cache_read_input_tokens": 144026,
+      "output_tokens": 4350,
+      "output_tokens_details": {
+        "thinking_tokens": 341
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 22761
+      },
+      "inference_geo": "global",
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "cost_usd": 0.22970619999999997,
+    "session_id": "9a115c0b-6a33-47a1-bcb4-40dec2be02ab"
+  },
+  "definition_of_done": {
+    "first_attempt_pass": true,
+    "gates": [
+      {
+        "gate": "typecheck",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "lint",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "test_run",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "hidden tests",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "no regressions",
+        "pass": true,
+        "seconds": null
+      }
+    ]
+  },
+  "output": {
+    "files_created": 0,
+    "loc_delta": 136
+  }
+}

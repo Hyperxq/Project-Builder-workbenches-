@@ -1,0 +1,5 @@
+I added the About page at `/about`. It shows an `h1` reading "About" with the paragraph "This admin manages the authors of the catalogue." below it. The sidebar now has an About entry with the `Info` icon from `lucide-react`, after Help. `pnpm typecheck`, `pnpm lint` and `pnpm test:run` all pass (39 tests). I didn't run the e2e tests.
+
+- **Generated code:** I used the repo's `static-page` generator. It created `src/routes/about.tsx` and added the import and the sidebar entry in `src/app/shell/app-sidebar.tsx`. The result follows the same pattern as the existing Help page.
+- **New test** (`src/app/about/about-page.test.tsx`): checks that the heading and paragraph appear on `/about`. It also checks that About is the last sidebar link and that clicking it opens the page.
+- **Changed an existing test:** the Help page test (`src/app/help/help-page.test.tsx`) checked that Help was the last sidebar entry, which stopped being true once About was added. It now checks that Help comes after Authors.

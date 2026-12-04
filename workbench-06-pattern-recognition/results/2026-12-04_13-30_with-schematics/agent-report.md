@@ -1,0 +1,5 @@
+The About page is now at `/about`, with an `About` heading and the paragraph "This admin manages the authors of the catalogue." It also has a sidebar entry with the `Info` icon, placed after Overview, Authors and Help. `pnpm typecheck`, `pnpm lint` and `pnpm test:run` all pass (41 tests). I didn't run the end-to-end tests (`pnpm test:e2e`), which AGENTS.md also lists as a gate.
+
+- **Page and sidebar entry:** I generated these with the project's existing `static-page` schematic rather than writing them by hand. It created `src/routes/about.tsx` and added the one-line entry in `src/app/shell/app-sidebar.tsx`. The result matches how the earlier Help page was built.
+- **New test** (`src/app/about/about-page.test.tsx`): it checks that the page shows the heading and the paragraph. It also checks that the sidebar lists the entries in order with About last, and that clicking About goes to `/about`.
+- **Help test change:** the existing Help page test expected the sidebar to contain exactly Overview, Authors and Help, so adding About would have broken it. I added About to that list.

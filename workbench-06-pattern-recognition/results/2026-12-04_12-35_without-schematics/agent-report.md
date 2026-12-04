@@ -1,0 +1,5 @@
+The author detail page now has a `Copy email` button next to the email. Clicking it copies the author's email with `navigator.clipboard.writeText` and shows the toast `Email copied`. `pnpm typecheck`, `pnpm lint` and `pnpm test:run` all pass (68 tests). I didn't run `pnpm test:e2e`, the fourth check listed in `AGENTS.md`.
+
+- **The button** (`src/features/authors/presentation/author-detail-page.tsx`): it's a small low-emphasis button with a copy icon and the text "Copy email". Long emails now wrap so they don't push the button out of view.
+- **One addition you didn't ask for:** if the browser refuses the copy (for example, clipboard permission denied), the page shows the error toast `Could not copy email` instead of failing silently.
+- **The test** (`author-detail-page.test.tsx`, new): it opens `/authors/1` in the full app and clicks the button. It then checks that `writeText` was called with `gabo@macondo.co`, that the clipboard holds that address, and that `Email copied` appears. It uses the stand-in clipboard that the testing library provides, since the test environment has no real one.

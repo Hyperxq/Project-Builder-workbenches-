@@ -1,0 +1,5 @@
+The About page is live at `/about`, with an `About` entry at the end of the sidebar using the `Info` icon. `pnpm typecheck`, `pnpm lint` and `pnpm test:run` all pass (47 tests). I didn't run `pnpm test:e2e` (Playwright), which AGENTS.md lists as a fourth check.
+
+- **Page and sidebar:** I generated these with the project's `default:static-page` schematic. I previewed its output first and it matched what you asked for. It created `src/routes/about.tsx`, with the `About` heading and your paragraph below it, and added the sidebar line in `src/app/shell/app-sidebar.tsx`.
+- **New test, `src/routes/-about.test.tsx`:** it checks that the page shows the heading and paragraph. It also checks that the sidebar link points to `/about`, is the last entry, and opens the page when clicked.
+- **Change to an existing test:** the Help test required Help to be the last sidebar entry, which stopped being true once About was added after it. In `src/routes/-help.test.tsx` I changed that check so it only requires the Help link to be in the sidebar.

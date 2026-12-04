@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-03T22:07:10.481283Z",
+  "arm": "with-schematics",
+  "task": "T03 (one-off)",
+  "run": {
+    "sweep_id": "wb06-exp5-b15-seq2",
+    "protocol_version": "harness/bin/run-sequence.sh catalog (catalog size 15) \u00b7 task harness/tasks/T03-authors-card-count.md",
+    "attempt": 1,
+    "context": {
+      "host_os": "macOS (Darwin 27.2.0) \u00b7 Apple Silicon",
+      "harness": "one headless agent per task: claude -p --bare --dangerously-skip-permissions, one container per sequence, sequences sequential",
+      "container": "pb-wb06-exp5 image (claude-runner, Claude Code 2.1.308) \u00b7 pbuilder CLI 0.30.0 \u00b7 @pbuilder/sdk 0.27.0"
+    }
+  },
+  "agent": {
+    "model": "claude-opus-5-5",
+    "exit_code": 0,
+    "wall_seconds": 57,
+    "api_seconds": 34,
+    "num_turns": 7,
+    "tokens": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 14034,
+      "cache_read_input_tokens": 64594,
+      "output_tokens": 3557,
+      "output_tokens_details": {
+        "thinking_tokens": 686
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 14034
+      },
+      "inference_geo": "global",
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "cost_usd": 0.15429279999999998,
+    "session_id": "a7a1e90c-705f-434d-a7a3-90fb6a82420a"
+  },
+  "definition_of_done": {
+    "first_attempt_pass": true,
+    "gates": [
+      {
+        "gate": "typecheck",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "lint",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "test_run",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "hidden tests",
+        "pass": true,
+        "seconds": null
+      },
+      {
+        "gate": "no regressions",
+        "pass": true,
+        "seconds": null
+      }
+    ]
+  },
+  "output": {
+    "files_created": 2,
+    "loc_delta": 60
+  }
+}

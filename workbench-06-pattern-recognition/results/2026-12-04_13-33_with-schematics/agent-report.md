@@ -1,0 +1,6 @@
+I added the Changelog page at `/changelog`. `pnpm typecheck`, `pnpm lint` and `pnpm test:run` all pass (52 tests). I didn't run the end-to-end tests (`pnpm test:e2e`), which AGENTS.md lists as a fourth check; you didn't ask for them and I didn't add an end-to-end test for this page.
+
+- **Page:** I generated it with the project's existing `default:static-page` schematic (a code generator). I previewed its output first and it matched the request exactly. It created `src/routes/changelog.tsx`, which shows the `Changelog` heading with "Version 1.4.0 adds author profiles." below it. It uses the same layout as the About and Help pages.
+- **Sidebar:** the same schematic added a `Changelog` entry with the `History` icon from `lucide-react`, linking to `/changelog`, after the existing entries in `src/app/shell/app-sidebar.tsx`.
+- **Test:** `src/app/changelog/changelog-page.test.tsx` loads the real app and checks that the heading and paragraph appear. It also checks that the Changelog link is last in the sidebar, points to `/changelog`, and opens the page when clicked.
+- **Existing tests:** the Help and About tests check the full list of sidebar entries, so I added `Changelog` to the end of the expected list in both.

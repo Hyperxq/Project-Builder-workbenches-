@@ -255,7 +255,19 @@
           }
         ]
       },
-      "recorded_checks": []
+      "recorded_checks": [
+        {
+          "criterion": "No worse correctness",
+          "outcome": "pass",
+          "source": "harness/checker/check-task.sh (all 390 experiment 5 sessions correct, no regressions; the experiment 4 sequences in the baselines were 30/30)"
+        },
+        {
+          "criterion": "H11-3 right schematic, Selection at 5",
+          "outcome": "pass",
+          "source": "results-selection-exp5.json (35/35 pattern tasks used the right schematic, 0 distractor executed, 0 misses; 1 Dry Run of a distractor not followed by execute)"
+        }
+      ],
+      "interpretation": "Median total cost per ten-task sequence: $1.977 with Selection at 5 against $2.060 by hand. S_5 (by hand minus Selection) is +0.083 USD, bootstrap 95% interval -0.148 to +0.245. Selection costs less in the median, but the interval includes 0. Recovering the $0.38 of writing the static-page schematic would take 5 sequences at this saving. Per pattern, Selection is cheaper than by hand on P1 at every size (median session $0.273 to $0.297 against $0.337) and dearer on P2 ($0.136 to $0.166 against $0.111)."
     },
     {
       "id": "wb06-exp5-selection-vs-hand-10",
@@ -310,7 +322,19 @@
           }
         ]
       },
-      "recorded_checks": []
+      "recorded_checks": [
+        {
+          "criterion": "No worse correctness",
+          "outcome": "pass",
+          "source": "harness/checker/check-task.sh (all 390 experiment 5 sessions correct, no regressions; the experiment 4 sequences in the baselines were 30/30)"
+        },
+        {
+          "criterion": "H11-3 right schematic, Selection at 10",
+          "outcome": "pass",
+          "source": "results-selection-exp5.json (35/35 pattern tasks used the right schematic, 0 distractor executed, 0 misses; 1 Dry Run of a distractor not followed by execute)"
+        }
+      ],
+      "interpretation": "Median total cost per ten-task sequence: $2.048 with Selection at 10 against $2.060 by hand. S_10 (by hand minus Selection) is +0.012 USD, bootstrap 95% interval -0.107 to +0.169. No difference distinguishable from noise. Per pattern, Selection is cheaper than by hand on P1 at every size (median session $0.273 to $0.297 against $0.337) and dearer on P2 ($0.136 to $0.166 against $0.111)."
     },
     {
       "id": "wb06-exp5-selection-vs-hand-11",
@@ -365,7 +389,19 @@
           }
         ]
       },
-      "recorded_checks": []
+      "recorded_checks": [
+        {
+          "criterion": "No worse correctness",
+          "outcome": "pass",
+          "source": "harness/checker/check-task.sh (all 390 experiment 5 sessions correct, no regressions; the experiment 4 sequences in the baselines were 30/30)"
+        },
+        {
+          "criterion": "H11-3 right schematic, Selection at 11",
+          "outcome": "pass",
+          "source": "results-selection-exp5.json (35/35 pattern tasks used the right schematic, 0 distractor executed, 0 misses)"
+        }
+      ],
+      "interpretation": "Median total cost per ten-task sequence: $2.115 with Selection at 11 against $2.060 by hand. S_11 (by hand minus Selection) is -0.055 USD, bootstrap 95% interval -0.160 to +0.094. No difference distinguishable from noise. Per pattern, Selection is cheaper than by hand on P1 at every size (median session $0.273 to $0.297 against $0.337) and dearer on P2 ($0.136 to $0.166 against $0.111)."
     },
     {
       "id": "wb06-exp5-selection-vs-hand-15",
@@ -420,7 +456,19 @@
           }
         ]
       },
-      "recorded_checks": []
+      "recorded_checks": [
+        {
+          "criterion": "No worse correctness",
+          "outcome": "pass",
+          "source": "harness/checker/check-task.sh (all 390 experiment 5 sessions correct, no regressions; the experiment 4 sequences in the baselines were 30/30)"
+        },
+        {
+          "criterion": "H11-3 right schematic, Selection at 15",
+          "outcome": "pass",
+          "source": "results-selection-exp5.json (35/35 pattern tasks used the right schematic, 0 distractor executed, 0 misses; 2 Dry Runs of a distractor not followed by execute)"
+        }
+      ],
+      "interpretation": "Median total cost per ten-task sequence: $2.147 with Selection at 15 against $2.060 by hand. S_15 (by hand minus Selection) is -0.087 USD, bootstrap 95% interval -0.189 to +0.191. H11-1 not supported: S_15 is not above 0 and its interval includes 0. Per pattern, Selection is cheaper than by hand on P1 at every size (median session $0.273 to $0.297 against $0.337) and dearer on P2 ($0.136 to $0.166 against $0.111)."
     },
     {
       "id": "wb06-exp5-selection-vs-hand-30",
@@ -475,7 +523,19 @@
           }
         ]
       },
-      "recorded_checks": []
+      "recorded_checks": [
+        {
+          "criterion": "No worse correctness",
+          "outcome": "pass",
+          "source": "harness/checker/check-task.sh (all 390 experiment 5 sessions correct, no regressions; the experiment 4 sequences in the baselines were 30/30)"
+        },
+        {
+          "criterion": "H11-3 right schematic, Selection at 30",
+          "outcome": "pass",
+          "source": "results-selection-exp5.json (35/35 pattern tasks used the right schematic, 0 distractor executed, 0 misses; 2 Dry Runs of a distractor not followed by execute)"
+        }
+      ],
+      "interpretation": "Median total cost per ten-task sequence: $2.326 with Selection at 30 against $2.060 by hand. S_30 (by hand minus Selection) is -0.266 USD, bootstrap 95% interval -0.391 to -0.024. H11-1 not supported: S_30 is below 0 and its interval excludes 0, so with 30 schematics Selection costs more than writing by hand. Per pattern, Selection is cheaper than by hand on P1 at every size (median session $0.273 to $0.297 against $0.337) and dearer on P2 ($0.136 to $0.166 against $0.111)."
     },
     {
       "id": "wb06-exp5-selection-vs-catalog-30",
@@ -530,7 +590,24 @@
           }
         ]
       },
-      "recorded_checks": []
+      "recorded_checks": [
+        {
+          "criterion": "No worse correctness",
+          "outcome": "pass",
+          "source": "harness/checker/check-task.sh (all 390 experiment 5 sessions correct, no regressions; the experiment 4 sequences in the baselines were 30/30)"
+        },
+        {
+          "criterion": "H11-3 right schematic, Selection at 30",
+          "outcome": "pass",
+          "source": "results-selection-exp5.json (35/35 pattern tasks used the right schematic, 0 distractor executed, 0 misses; 2 Dry Runs of a distractor not followed by execute)"
+        },
+        {
+          "criterion": "H11-3 right schematic, catalog at 30",
+          "outcome": "pass",
+          "source": "results-selection-exp5.json (35/35 pattern tasks used the right schematic, 0 distractor executed, 0 misses)"
+        }
+      ],
+      "interpretation": "H11-2 not supported, in the opposite direction: the median total cost per ten-task sequence is $2.326 with Selection against $2.115 with the catalog, a difference of +0.211 USD (bootstrap 95% interval +0.001 to +0.290). Both arms chose the right schematic on all 35 pattern tasks. Selection ran the Shortlist in 28 of 50 sessions; the catalog arm read the catalog instead (90 exploration calls). Per pattern, P1 costs the same in both arms (median session $0.297 against $0.300) and P2 costs more with Selection ($0.166 against $0.156)."
     }
   ]
 }
