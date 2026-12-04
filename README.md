@@ -151,7 +151,7 @@ Full design: [`workbench-08-guidance-behavior/README.md`](./workbench-08-guidanc
 
 ## Results dashboard
 
-[`results-dashboard/`](./results-dashboard/) renders every `workbench-*/results/*/bench.json` scorecard: side-by-side arm comparisons per workbench, and for batched experiments the amortization charts (cumulative + marginal cost, break-even batch). Deployed automatically to **GitHub Pages** on every push to `main` — only the tiny `bench.json` scorecards are committed; heavy run artifacts (agent streams, gate logs) stay local. Agents can read the same results as plain markdown at [`llms.txt`](https://project-builder-schematics.github.io/project-builder-experiments/llms.txt): the latest experiment of each workbench first, the rest under History, regenerated on every deploy.
+[`results-dashboard/`](./results-dashboard/) renders every `workbench-*/results/*/bench.json` scorecard: side-by-side arm comparisons per workbench, and for batched experiments the amortization charts (cumulative + marginal cost, break-even batch). Deployed automatically to **GitHub Pages** on every push to `main` — only the tiny `bench.json` scorecards are committed; heavy run artifacts (agent streams, gate logs) stay local. Agents can read the same results as plain markdown at [`llms.txt`](https://experiments.pbuilder.dev/llms.txt): the latest experiment of each workbench first, the rest under History, regenerated on every deploy.
 
 ```bash
 cd results-dashboard && pnpm install && pnpm dev   # http://localhost:3020
