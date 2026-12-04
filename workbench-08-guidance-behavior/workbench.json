@@ -3,5 +3,15 @@
   "stack": "React 19 admin (workbench 06 base) · Project Builder CLI 0.34.1 and the skill it writes, on @pbuilder/sdk 0.27.0 · Claude Opus 5.5 headless in Docker",
   "about": "Each case gives an agent with the pbuilder skill one small product change, in a workspace set up so that one rule of the guidance applies: a catalog where a schematic's Plan does not do the Job it declares, a change with two Jobs, a catalog where one schematic covers everything, and a static page written for the first, second and third time, once with the earlier code broken. A deterministic checker reads the commands the agent ran, the files it left and its report. It is pre-registered in PROTOCOL.md.",
   "proves": "Whether an agent that follows the pbuilder skill does what the @workbench scenarios of project-builder-architecture say the guidance tells it: drop a Candidate whose Plan does not fulfil its Job and report the Mismatch, split the Goal into Jobs, decide inputs before a run, follow the Shortlist's next step, and record a Pattern before creating a schematic.",
+  "question": "Does an agent that has the pbuilder skill do what the skill tells it to do?",
+  "run": {
+    "readme_anchor": "run-it",
+    "commands": [
+      "docker build -t pb-wb08:0.34.1 image/",
+      "python3 -m unittest discover -s harness/checker",
+      "harness/bin/run-case.sh i2-dishonest-candidate v0 --no-agent",
+      "harness/bin/run-case.sh i2-dishonest-candidate 1"
+    ]
+  },
   "experiments": []
 }

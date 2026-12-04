@@ -3,6 +3,18 @@
   "stack": "NestJS 11 · GraphQL (Apollo 5) · Mongoose 9 · Jest · Bruno",
   "about": "Head-to-head backend build: both arms implement full GraphQL CRUD endpoints (entity, DTOs, repository, service, resolver, tests, Bruno collection) for the same 14 entities in one full sweep. The with-schematics arm ships a pre-built Project Builder generator — the AI only writes the Mongoose schema and runs it; the without arm hand-writes every layer following the same conventions.",
   "proves": "Whether a deterministic generator that ALREADY exists makes the same task cheaper, faster and more consistent than pure AI — at equal spec compliance and with the same definition of done (tsc, lint, unit and e2e tests all green).",
+  "question": "Does running a ready-made schematic make a 14-entity GraphQL API cheaper and faster to build than writing every layer by hand?",
+  "run": {
+    "readme": "README.md",
+    "readme_anchor": "run-it-yourself",
+    "commands": [
+      "pnpm install",
+      "cp .env.example .env",
+      "docker compose up -d mongodb",
+      "pnpm start:dev",
+      "ARM=with-schematics docker compose -p bench-with run --rm runner"
+    ]
+  },
   "experiments": [
     {
       "id": "wb01-prebuilt-generator",

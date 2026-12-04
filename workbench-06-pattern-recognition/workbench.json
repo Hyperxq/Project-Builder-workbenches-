@@ -3,11 +3,24 @@
   "stack": "React 19 admin (workbench 03 base) · Project Builder CLI 0.9.11 on @pbuilder/sdk 0.12.0 · Claude Opus 5.5 headless in Docker",
   "about": "An agent works through ten small product changes on the same admin, one session per change, each starting from the repository the previous one left. Two patterns repeat: an optional Author field four times and a static page with its sidebar entry three times, with three one-off changes between them. Experiment 2 gives the agent the option to author schematics and observes whether, and when, it automates a pattern; it is pre-registered in harness/exp2/PROTOCOL.md and reported in results-recognition/. Experiment 3 compares doing the sequence by hand against having a catalog of reviewed schematics, two that fit the patterns and three working distractors, without being told which to use. A hidden checker scores every change.",
   "proves": "Whether an agent notices a repeated pattern and automates it unprompted, and whether a ready catalog of schematics, with distractors, makes small repeated changes cheaper than writing them by hand.",
+  "question": "Does an agent notice a repeated change and automate it, and does a catalog of schematics make a sequence of small changes cheaper than writing them by hand?",
+  "run": {
+    "readme_anchor": "run-it",
+    "commands": [
+      "docker compose -f ../claude-runner/docker-compose.yml build runner-web",
+      "docker build -t pb-wb06-exp5:0.30.0 harness/exp5/image",
+      "harness/exp5/batch.sh && EXPERIMENT=exp5 python3 -I harness/exp3/make_bench.py"
+    ]
+  },
   "experiments": [
     {
       "id": "wb06-catalog",
       "title": "Schematic catalog with distractors against by hand",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.9.11",
+        "sdk": "0.12.0"
+      },
       "hypothesis": "With a catalog of reviewed schematics, two that fit the repeated changes and three distractors, and no instruction on which to use, the median cost or the median total tokens per task falls by at least 30% against writing every change by hand, at no worse correctness.",
       "variable": "Whether the repository has the catalog registered (harness/exp3/catalog) and the pbuilder skill, or neither and no builder binary. The base, the ten prompts, their order and the model are the same.",
       "constants": [
@@ -75,6 +88,10 @@
       "id": "wb06-selection-vs-hand",
       "title": "Selection against writing by hand",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.29.0",
+        "sdk": "0.27.0"
+      },
       "hypothesis": "With the experiment 3 catalog declaring selection metadata and the Selection loop in the pbuilder skill, the median cost or the median total tokens per task falls by at least 30% against writing every change by hand, at no worse correctness (H9-2).",
       "variable": "Whether the repository has harness/exp4/catalog and the pbuilder skill of builder init 0.29.0, or neither and no builder binary.",
       "constants": [
@@ -148,6 +165,10 @@
       "id": "wb06-selection-vs-catalog",
       "title": "Selection against reading the catalog",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.29.0",
+        "sdk": "0.27.0"
+      },
       "hypothesis": "Finding a schematic through Selection costs far fewer tokens than reading the catalog: the median total tokens per pattern task falls by at least 30% against the experiment 3 catalog arm (H9-1). The comparison covers all 30 sessions per arm; the pattern-task median is reported in harness/exp4/PROTOCOL.md terms.",
       "variable": "The same five schematics either with selection metadata, input descriptions and the 0.29.0 skill (harness/exp4/catalog), or path-only with the 0.9.11 skill (harness/exp3/catalog).",
       "constants": [
@@ -206,6 +227,10 @@
       "id": "wb06-exp5-selection-vs-hand-5",
       "title": "Selection with 5 schematics against writing by hand",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.30.0",
+        "sdk": "0.27.0"
+      },
       "hypothesis": "With a catalog of 5 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_5 > 0). Reported without a threshold at 5, 10 and 11; the status here only restates the sign of the total.",
       "variable": "Whether the repository has the first 5 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
       "constants": [
@@ -273,6 +298,10 @@
       "id": "wb06-exp5-selection-vs-hand-10",
       "title": "Selection with 10 schematics against writing by hand",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.30.0",
+        "sdk": "0.27.0"
+      },
       "hypothesis": "With a catalog of 10 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_10 > 0). Reported without a threshold at 5, 10 and 11; the status here only restates the sign of the total.",
       "variable": "Whether the repository has the first 10 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
       "constants": [
@@ -340,6 +369,10 @@
       "id": "wb06-exp5-selection-vs-hand-11",
       "title": "Selection with 11 schematics against writing by hand",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.30.0",
+        "sdk": "0.27.0"
+      },
       "hypothesis": "With a catalog of 11 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_11 > 0). Reported without a threshold at 5, 10 and 11; the status here only restates the sign of the total.",
       "variable": "Whether the repository has the first 11 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
       "constants": [
@@ -407,6 +440,10 @@
       "id": "wb06-exp5-selection-vs-hand-15",
       "title": "Selection with 15 schematics against writing by hand",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.30.0",
+        "sdk": "0.27.0"
+      },
       "hypothesis": "With a catalog of 15 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_15 > 0). Threshold applies at 15 and 30.",
       "variable": "Whether the repository has the first 15 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
       "constants": [
@@ -474,6 +511,10 @@
       "id": "wb06-exp5-selection-vs-hand-30",
       "title": "Selection with 30 schematics against writing by hand",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.30.0",
+        "sdk": "0.27.0"
+      },
       "hypothesis": "With a catalog of 30 schematics declaring selection metadata and the CLI 0.30.0 Selection loop, the total cost of a ten-task sequence is lower than writing every change by hand, with a bootstrap 95% interval of the median difference that excludes 0 (H11-1, S_30 > 0). Threshold applies at 15 and 30.",
       "variable": "Whether the repository has the first 30 schematics of the harness/exp5 ordered list with selection metadata and the pbuilder skill of builder init 0.30.0, or neither and no builder binary.",
       "constants": [
@@ -541,6 +582,10 @@
       "id": "wb06-exp5-selection-vs-catalog-30",
       "title": "Selection against the catalog with 30 schematics",
       "registered": "before-runs",
+      "versions": {
+        "cli": "0.30.0",
+        "sdk": "0.27.0"
+      },
       "hypothesis": "With 30 schematics, the total cost of a ten-task sequence with Selection is lower than with the path-only catalog, with a bootstrap 95% interval of the median difference that excludes 0 (H11-2).",
       "variable": "The same 30 schematics either with selection metadata, input descriptions and the 0.30.0 skill, or path-only with the 0.9.11 skill.",
       "constants": [
