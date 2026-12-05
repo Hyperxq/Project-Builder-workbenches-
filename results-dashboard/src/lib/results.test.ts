@@ -115,6 +115,19 @@ describe('latestRuns', () => {
     expect(latest).toHaveLength(1)
     expect(latest[0].bench.agent.cost_usd).toBe(3)
   })
+
+  it('keeps one run per task when a sweep runs one session per task', () => {
+    const task = (name: string, cost: number, stamp: string): Run => {
+      const r = run('with-schematics', undefined, cost, stamp)
+      return { ...r, bench: { ...r.bench, task: name } }
+    }
+    const latest = latestRuns([
+      task('T01', 1, '2026-12-03_20-00'),
+      task('T02', 2, '2026-12-03_20-01'),
+      task('T02', 3, '2026-12-03_20-05'),
+    ])
+    expect(latest.map((r) => r.bench.agent.cost_usd).sort()).toEqual([1, 3])
+  })
 })
 
 describe('groupByModel', () => {

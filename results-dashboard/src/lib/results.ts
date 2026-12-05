@@ -198,11 +198,14 @@ export function totalTokens(bench: Bench): number | null {
   return (t.input_tokens ?? 0) + (t.output_tokens ?? 0)
 }
 
-/** Latest run per (sweep, model, arm, batch) — reruns supersede older attempts; repetitions in other sweeps never do. */
+/**
+ * Latest run per (sweep, model, arm, batch, task): reruns supersede older attempts, while the
+ * one-session-per-task runs of a sequence sweep each count; repetitions in other sweeps never supersede.
+ */
 export function latestRuns(runs: Run[]): Run[] {
   const byKey = new Map<string, Run>()
   for (const run of runs) {
-    const key = `${sweepKey(run)}#${run.model}#${run.arm}#${run.batch ?? ''}`
+    const key = `${sweepKey(run)}#${run.model}#${run.arm}#${run.batch ?? ''}#${run.bench.task}`
     const existing = byKey.get(key)
     if (!existing || run.stamp > existing.stamp) byKey.set(key, run)
   }
