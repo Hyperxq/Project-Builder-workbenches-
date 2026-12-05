@@ -77,7 +77,7 @@ Arm B keeps its old skill so that the metadata and the loop are the only differe
 
 ## Experiment 5: how large a catalog Selection pays for
 
-**Status**: pre-registered in `harness/exp5/PROTOCOL.md`, not run.
+**Status**: pre-registered in `harness/exp5/PROTOCOL.md` and run. The results are under [Experiment 5: catalog size](#experiment-5-catalog-size).
 
 Experiment 4 found no saving from Selection with five schematics. Experiment 5 repeats it on CLI 0.30.0 with catalogs of 5, 10, 11, 15 and 30 schematics, nested: the catalog of size N is the first N entries of one ordered list that starts with the experiment 4 catalog, and the 25 added schematics are distractors for this app (a filter on the Authors list, an MSW handler, a 404 page, a Zustand store and so on). Sizes 10 and 11 sit on either side of the Small Catalog limit of 10 selectable generators.
 

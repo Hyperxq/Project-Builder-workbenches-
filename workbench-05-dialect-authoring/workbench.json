@@ -1,5 +1,5 @@
 {
-  "title": "Schematic authoring — dialects against string surgery",
+  "title": "Schematic authoring: dialects against string surgery",
   "stack": "React 19 admin (workbench 03 base) · Project Builder schematics on @pbuilder/sdk 0.12.0 · Bun factory tests · Claude Opus 5.5 headless in Docker",
   "about": "An agent authors four Project Builder schematics for the registration edits every new entity repeats: a sidebar entry, an overview card, the mock handlers and test reset, and the mock route keys. One arm edits files with @pbuilder/sdk/commons only (read, change the text, write back); the other uses the dialects and an intent table that says which op covers which edit. The dialects cover two of the edits fully, one partly and one not at all. A checker outside the agent applies the authored schematics to clean copies for two new entities, runs them twice, builds the app, repeats the edits on reformatted copies of the target files, and checks that each schematic refuses when the code it edits around is missing.",
   "proves": "Whether the dialects make authoring a schematic faster or cheaper than string surgery, at no worse correctness, measured on schematics written from scratch rather than on schematics being used.",

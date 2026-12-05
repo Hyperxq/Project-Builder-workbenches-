@@ -26,7 +26,7 @@ workbench-01-nest-graphql-api/
 
 **Stack**: NestJS 11 · code-first GraphQL (Apollo Server 5) · Mongoose 9 · Jest · Bruno
 
-**Task**: implement a complete GraphQL CRUD endpoint (create, list, get by key, update, remove) for each of the 15 entities specified in `entities-benchmark.txt` (present in both arms), including unit tests, e2e tests, and a Bruno request collection.
+**Task**: implement a complete GraphQL CRUD endpoint (create, list, get by key, update, remove) for each of the 14 new entities specified in `entities-benchmark.txt` (present in both arms; the file lists 15, and the first, Author, is the reference already implemented), including unit tests, e2e tests, and a Bruno request collection.
 
 **Definition of done** (per endpoint, all four green):
 
@@ -131,13 +131,25 @@ Full design: [`workbench-05-dialect-authoring/README.md`](./workbench-05-dialect
 
 ## Workbench 06 — Pattern recognition and a schematic catalog
 
-**Stack**: workbench 03 base · Project Builder CLI 0.9.11 · `@pbuilder/sdk` 0.12.0 · Claude Opus 5.5, one headless session per task
+**Stack**: workbench 03 base · Project Builder CLI 0.9.11 (experiments 2 and 3), 0.29.0 (experiment 4) and 0.30.0 (experiment 5) · `@pbuilder/sdk` 0.12.0, then 0.27.0 · Claude Opus 5.5, one headless session per task
 
 Ten small product changes on the same admin, one session each, with two patterns that repeat (an optional Author field four times, a static page three times) and three one-off changes. Experiment 2 gives the agent the option to author schematics and observes whether, and at which repetition, it automates a pattern. Experiment 3 compares the sequence by hand against a catalog of reviewed schematics that includes three distractors. A hidden checker scores every change.
 
 **Result**: left alone, the agent automated the small static page in 10 of 10 sequences, where it saves nothing, and the larger Author field in 2 of 10, where it does. With a catalog that included three distractors, it chose the right schematic on all 21 pattern tasks and never a distractor, but the median cost per task fell 16%, short of the registered 30%: the saving is in the Author field, and the cheap tasks dilute it.
 
+Experiment 4 added a third arm that finds schematics through Selection. With five schematics it picked the right one on 21 of 21 pattern tasks and never ran a distractor, but it saved nothing over reading the catalog (+5% per sequence, interval −3% to +13%). Experiment 5 grew the catalog to 10, 11, 15 and 30 schematics. Selection still picked the right schematic every time, and no size showed a saving against writing by hand that the interval separates from noise. At 30 schematics Selection cost more than writing by hand and more than the catalog (+$0.211 per sequence against the catalog, interval +0.001 to +0.290).
+
 Full design: [`workbench-06-pattern-recognition/README.md`](./workbench-06-pattern-recognition/README.md).
+
+## Workbench 07 — Software factory drift
+
+**Stack**: multi-tenant legal case management app (Express, Knex and PostgreSQL; React, Vite and TanStack Query; shared Zod contracts) · Project Builder CLI 0.29.0 (phase 2) and 0.36.0 (phase 3) · `@pbuilder/sdk` 0.27.0 · Claude Sonnet 5.5, 21 tasks per sequence, three sequences per arm
+
+Workbenches 01 to 06 measure whether schematics make single changes cheaper. Workbench 07 measures drift: how far a codebase moves away from its conventions over a long sequence of changes written by an agent. One arm has only the conventions and the code. The other has a factory: a generator for new resources and an evaluation schematic that `builder validate` runs after every task, with up to two repair sessions on its findings. Phase 3 keeps the factory and changes only how the agent reaches it: the CLI alone, the CLI with the skill, the MCP server alone, or the CLI, skill and MCP server together. The study is descriptive; the expectations of each phase are recorded in `workbench.json`.
+
+**Result**: in phase 2 both arms completed 63 of 63 tasks. The arm without the factory introduced 2 violations and the arm with it introduced none, at $3.04 against $3.11 per sequence. In phase 3 correct tasks, cost and turns were close across the four interfaces. Three of its four violations were the same cross-tenant join, which `validate` did not check at the time; the rule now reports it.
+
+Full design: [`workbench-07-software-factory/README.md`](./workbench-07-software-factory/README.md).
 
 ## Workbench 08 — The guidance, checked by behavior
 
