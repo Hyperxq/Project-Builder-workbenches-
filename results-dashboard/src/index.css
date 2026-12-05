@@ -572,6 +572,7 @@ code {
 }
 
 .ledger-row {
+  min-width: 0;
   border: 1px solid var(--color-hairline);
   border-radius: 12px;
   padding: 20px;
